@@ -1,0 +1,217 @@
+<div class="backdrop" (click)="closed.emit()"></div>
+<aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="cu42-detail-title">
+  @if (loadError(); as message) {
+    <header class="sheet-head"><h2 id="cu42-detail-title">Expediente</h2>
+      <button type="button" class="icon-button" (click)="closed.emit()" aria-label="Cerrar"><taji-icon name="x" [size]="16" /></button></header>
+    <div class="state error" role="alert"><taji-icon name="alert-triangle" [size]="20" /><p>{{ message }}</p>
+      <button type="button" class="button secondary" (click)="load()">Reintentar</button></div>
+  } @else if (detail(); as c) {
+    <header class="sheet-head" [class]="'sheet-head cs-' + c.status">
+      <div class="head-main">
+        <span class="code">{{ c.code }}</span>
+        <h2 id="cu42-detail-title">{{ c.reason }}</h2>
+        <div class="head-pills">
+          <span class="pill status"><taji-icon [name]="statusIcon[c.status]" [size]="12" />{{ c.status_label }}</span>
+          @if (c.outcome) { <span class="pill outcome" [class.confirmed]="c.outcome === 'CONFIRMED'">{{ c.outcome_label }}</span> }
+        </div>
+      </div>
+      <button type="button" class="icon-button" (click)="closed.emit()" aria-label="Cerrar expediente"><taji-icon name="x" [size]="16" /></button>
+    </header>
+
+    <div class="sheet-body">
+      <!-- Progreso del procedimiento -->
+      @if (c.status === 'ARCHIVED') {
+        <div class="archived-banner"><taji-icon name="inbox" [size]="18" /><span>Expediente archivado sin determinar una infracción.</span></div>
+      } @else {
+        <ol class="stepper" aria-label="Etapas del expediente">
+          @for (step of flow; track step; let i = $index) {
+            <li [class]="'step ' + stepState(i)"><span class="dot"><taji-icon [name]="stepState(i) === 'done' ? 'check' : statusIcon[step]" [size]="13" /></span>
+              <small>{{ statusLabel(step) }}</small></li>
+          }
+        </ol>
+      }
+
+      @if (c.info_request) {
+        <div class="banner warn" role="status"><taji-icon name="alert-triangle" [size]="17" />
+          <div><strong>Información solicitada por la administración</strong><p>{{ c.info_request }}</p></div></div>
+      }
+      @if (c.status === 'NOTIFIED' && c.defense_deadline) {
+        <div class="banner info"><taji-icon name="clock" [size]="17" />
+          <div><strong>Plazo para descargos</strong><p>Hasta el {{ dateTime(c.defense_deadline) }}</p></div></div>
+      }
+
+      <!-- Acciones -->
+      @if (actions().length) {
+        <section class="actions" aria-label="Acciones disponibles">
+          @for (action of actions(); track action) {
+            <button type="button" class="button compact" [class]="'button compact ' + actionMeta[action].tone"
+                    [class.active]="panel() === action" [disabled]="busy()" (click)="open(action)">
+              <taji-icon [name]="actionMeta[action].icon" [size]="14" />{{ actionMeta[action].label }}</button>
+          }
+        </section>
+      }
+      @if (error(); as message) { <p class="inline-error" role="alert"><taji-icon name="alert-triangle" [size]="15" />{{ message }}</p> }
+
+      @if (panel(); as p) {
+        <form class="action-panel" (submit)="$event.preventDefault(); submit()" [attr.aria-label]="actionMeta[p].label">
+          @switch (p) {
+            @case ('request_info') {
+              <label for="cu42-a-text">¿Qué información o evidencia falta?</label>
+              <textarea id="cu42-a-text" rows="3" maxlength="500" placeholder="Ej. Adjunta fotografías o el registro de portería."
+                        [value]="text()" (input)="text.set($any($event.target).value)"></textarea>
+              <small class="hint">Se avisará a {{ c.reported_by.name }} para que complete el reporte.</small>
+            }
+            @case ('verify') {
+              <label for="cu42-a-text">Regla del reglamento vigente *</label>
+              <input id="cu42-a-text" maxlength="200" placeholder="Ej. Art. 12 · Ruidos molestos después de las 22:00" [value]="text()" (input)="text.set($any($event.target).value)" />
+              @if (options().rules_summary) {
+                <button type="button" class="link" (click)="showRules.set(!showRules())">{{ showRules() ? 'Ocultar' : 'Consultar' }} reglamento del condominio</button>
+                @if (showRules()) { <pre class="rules">{{ options().rules_summary }}</pre> }
+              } @else {
+                <small class="hint">El condominio no tiene un resumen de reglamento cargado (Datos del condominio).</small>
+              }
+              <label for="cu42-a-resident">Residente involucrado *</label>
+              <select id="cu42-a-resident" (change)="residentId.set(+$any($event.target).value || null)">
+                <option value="">Selecciona…</option>
+                @for (r of unitResidents(); track r.id) { <option [value]="r.id" [selected]="residentId() === r.id">{{ r.name }}</option> }
+              </select>
+              <label for="cu42-a-notes">Observaciones de la verificación (internas)</label>
+              <textarea id="cu42-a-notes" rows="2" maxlength="2000" [value]="secondary()" (input)="secondary.set($any($event.target).value)"></textarea>
+              @if (!reportEvidences().length) {
+                <label class="check"><input type="checkbox" [checked]="withoutEvidence()" (change)="withoutEvidence.set($any($event.target).checked)" />
+                  Confirmo que se verifica sin evidencias adjuntas</label>
+              }
+            }
+            @case ('notify') {
+              <label for="cu42-a-deadline">Plazo para descargos (opcional)</label>
+              <input id="cu42-a-deadline" type="datetime-local" [min]="minDeadline()" [value]="deadline()" (input)="deadline.set($any($event.target).value)" />
+              <small class="hint">Sin plazo, el expediente pasa a revisión cuando el residente presenta su descargo.</small>
+              <label for="cu42-a-text">Mensaje adicional</label>
+              <textarea id="cu42-a-text" rows="2" maxlength="300" [value]="text()" (input)="text.set($any($event.target).value)"></textarea>
+              <small class="hint">Se notificará a {{ c.resident?.name }} en su centro de notificaciones.</small>
+            }
+            @case ('defend') {
+              <label for="cu42-a-text">Tu descargo *</label>
+              <textarea id="cu42-a-text" rows="5" maxlength="4000" placeholder="Explica tu versión de los hechos (mínimo 10 caracteres)."
+                        [value]="text()" (input)="text.set($any($event.target).value)"></textarea>
+              <span class="label">Documentación de respaldo</span>
+              <taji-cu42-evidence-picker [(files)]="files" [extensions]="options().limits.extensions" [maxMb]="options().limits.max_file_mb" />
+            }
+            @case ('resolve') {
+              <span class="label">Decisión *</span>
+              <div class="outcomes" role="radiogroup">
+                @for (o of options().outcomes; track o.value) {
+                  <button type="button" role="radio" class="outcome-option" [class.on]="outcome() === o.value" [class.confirmed]="o.value === 'CONFIRMED'"
+                          [attr.aria-checked]="outcome() === o.value" (click)="outcome.set(o.value)">
+                    <taji-icon [name]="o.value === 'CONFIRMED' ? 'alert-triangle' : 'check-circle'" [size]="16" />{{ o.label }}</button>
+                }
+              </div>
+              <label for="cu42-a-text">Fundamentación *</label>
+              <textarea id="cu42-a-text" rows="4" maxlength="4000" placeholder="Motivos de la decisión con referencia a evidencias y descargos (mínimo 20 caracteres)."
+                        [value]="text()" (input)="text.set($any($event.target).value)"></textarea>
+              <label for="cu42-a-measures">Medida aplicada según reglamento (opcional)</label>
+              <input id="cu42-a-measures" maxlength="500" placeholder="Ej. Llamada de atención escrita" [value]="secondary()" (input)="secondary.set($any($event.target).value)" />
+              <small class="hint">El sistema no genera multas ni cargos económicos automáticamente.</small>
+            }
+            @case ('archive') {
+              <label for="cu42-a-text">Motivo del archivo *</label>
+              <textarea id="cu42-a-text" rows="3" maxlength="1000" placeholder="Ej. Reporte duplicado o sin fundamento suficiente (mínimo 10 caracteres)."
+                        [value]="text()" (input)="text.set($any($event.target).value)"></textarea>
+            }
+            @case ('add_evidence') {
+              <taji-cu42-evidence-picker [(files)]="files" [extensions]="options().limits.extensions" [maxMb]="options().limits.max_file_mb" />
+              <small class="hint">Las evidencias quedan selladas (SHA-256) y no pueden eliminarse.</small>
+            }
+            @case ('edit') {
+              <label for="cu42-a-text">Motivo *</label>
+              <input id="cu42-a-text" maxlength="160" [value]="text()" (input)="text.set($any($event.target).value)" />
+              <label for="cu42-a-desc">Descripción *</label>
+              <textarea id="cu42-a-desc" rows="4" maxlength="4000" [value]="secondary()" (input)="secondary.set($any($event.target).value)"></textarea>
+            }
+          }
+          <div class="panel-buttons">
+            <button type="button" class="button secondary compact" (click)="panel.set(null)">Cancelar</button>
+            <button type="submit" class="button compact" [class]="'button compact ' + (p === 'archive' ? 'danger' : 'primary')" [disabled]="busy() || !canSubmit()">
+              <taji-icon [name]="busy() ? 'loader' : actionMeta[p].icon" [size]="14" />Confirmar</button>
+          </div>
+        </form>
+      }
+
+      <!-- Hechos -->
+      <section class="block">
+        <h3>Hechos reportados</h3>
+        <dl class="facts">
+          <div><dt>Fecha del hecho</dt><dd>{{ dateTime(c.occurred_at) }}</dd></div>
+          <div><dt>Unidad</dt><dd>{{ c.unit.code }}</dd></div>
+          <div><dt>Responsable</dt><dd>{{ c.resident?.name || 'Sin identificar' }}</dd></div>
+          <div><dt>Vehículo</dt><dd>{{ c.vehicle?.plate || '—' }}</dd></div>
+          <div><dt>Reportado por</dt><dd>{{ c.reported_by.name }} · {{ dateTime(c.created_at) }}</dd></div>
+          @if (c.rule_reference) { <div><dt>Regla relacionada</dt><dd>{{ c.rule_reference }}</dd></div> }
+        </dl>
+        <p class="description">{{ c.description }}</p>
+        @if (c.verification_notes) { <p class="note"><b>Observaciones de verificación:</b> {{ c.verification_notes }}</p> }
+      </section>
+
+      <!-- Evidencias -->
+      <section class="block">
+        <h3>Evidencias <span class="count">{{ c.evidences.length }}</span></h3>
+        @if (c.evidences.length) {
+          <ul class="evidences">
+            @for (e of c.evidences; track e.id) {
+              <li [class.defense]="e.kind === 'DEFENSE'">
+                <span class="file-icon"><taji-icon [name]="isImage(e.name) ? 'image' : 'file-text'" [size]="16" /></span>
+                <div class="file-main"><strong>{{ e.name }}</strong>
+                  <small>{{ e.kind_label }} · {{ size(e.size) }} · {{ e.uploaded_by.name }} · {{ dateTime(e.uploaded_at) }}</small></div>
+                <button type="button" class="icon-button" (click)="download(e)" [attr.aria-label]="'Descargar ' + e.name"><taji-icon name="download" [size]="15" /></button>
+              </li>
+            }
+          </ul>
+        } @else { <p class="muted">Sin evidencias adjuntas.</p> }
+      </section>
+
+      <!-- Descargos -->
+      @if (c.defenses.length || ['NOTIFIED', 'IN_REVIEW'].includes(c.status)) {
+        <section class="block">
+          <h3>Descargos <span class="count">{{ c.defenses.length }}</span></h3>
+          @for (d of c.defenses; track d.id) {
+            <article class="defense">
+              <header><taji-icon name="user-check" [size]="14" /><b>{{ d.author.name }}</b><small>{{ dateTime(d.submitted_at) }}</small></header>
+              <p>{{ d.statement }}</p>
+            </article>
+          } @empty { <p class="muted">El residente aún no presentó descargos.</p> }
+        </section>
+      }
+
+      <!-- Decisión -->
+      @if (c.decided_at) {
+        <section class="block decision" [class.archived]="c.status === 'ARCHIVED'">
+          <h3>{{ c.status === 'ARCHIVED' ? 'Archivo' : 'Resolución' }}</h3>
+          @if (c.outcome) { <strong class="verdict" [class.confirmed]="c.outcome === 'CONFIRMED'">{{ c.outcome_label }}</strong> }
+          <p>{{ c.resolution }}</p>
+          @if (c.measures) { <p class="note"><b>Medida:</b> {{ c.measures }}</p> }
+          <small>{{ c.decided_by?.name }} · {{ dateTime(c.decided_at) }}</small>
+        </section>
+      }
+
+      <!-- Cronología -->
+      <section class="block">
+        <h3>Cronología de actuaciones</h3>
+        <ol class="timeline">
+          @for (e of c.timeline; track e.id) {
+            <li>
+              <span class="tl-dot"></span>
+              <div><strong>{{ e.action_label }}</strong>
+                @if (e.to_status && e.from_status !== e.to_status) {
+                  <span class="transition">{{ statusLabel(e.from_status) || 'Inicio' }} → {{ statusLabel(e.to_status) }}</span>
+                }
+                <p>{{ e.description }}</p>
+                <small>{{ e.actor?.name || 'Sistema' }} · {{ dateTime(e.occurred_at) }}</small></div>
+            </li>
+          } @empty { <li class="muted">Sin actuaciones visibles.</li> }
+        </ol>
+      </section>
+    </div>
+  } @else {
+    <div class="sheet-body"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+  }
+</aside>

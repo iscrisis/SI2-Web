@@ -1,0 +1,85 @@
+<div class="backdrop" (click)="closed.emit()"></div>
+<form class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="pet-form-title" (submit)="$event.preventDefault(); submit()" novalidate>
+  <header>
+    <span class="dialog-icon"><taji-icon name="paw" [size]="20" /></span>
+    <div>
+      <h2 id="pet-form-title">{{ editing() ? 'Editar ' + pet()!.name : 'Registrar mascota' }}</h2>
+      <p class="muted">{{ editing() ? 'Los cambios quedan en el historial de la mascota.' : 'Queda pendiente hasta que la administración la revise.' }}</p>
+    </div>
+    <button type="button" class="icon-button small" (click)="closed.emit()" aria-label="Cerrar"><taji-icon name="x" [size]="16" /></button>
+  </header>
+
+  @if (!editing()) {
+    <div class="row">
+      <div class="field">
+        <label for="pet-unit">Unidad</label>
+        <select id="pet-unit" [value]="unitId() ?? ''" (change)="selectUnit($any($event.target).value)" [attr.aria-invalid]="!!err('unit_id')">
+          <option value="">Selecciona…</option>
+          @for (u of options().units; track u.id) { <option [value]="u.id">{{ u.code }}</option> }
+        </select>
+        @if (err('unit_id'); as e) { <small class="field-error">{{ e }}</small> }
+        @if (!options().units.length) { <small class="field-error">No tienes unidades activas para registrar mascotas.</small> }
+      </div>
+      @if (options().permissions.manage) {
+        <div class="field">
+          <label for="pet-resident">Residente responsable</label>
+          <select id="pet-resident" [value]="residentId() ?? ''" (change)="residentId.set(+$any($event.target).value || null)"
+                  [disabled]="!unitId()" [attr.aria-invalid]="!!err('resident_id')">
+            <option value="">{{ unitId() && !unitResidents().length ? 'La unidad no tiene residentes activos' : 'Selecciona…' }}</option>
+            @for (r of unitResidents(); track r.id) { <option [value]="r.id">{{ r.name }}</option> }
+          </select>
+          @if (err('resident_id'); as e) { <small class="field-error">{{ e }}</small> }
+        </div>
+      }
+    </div>
+  }
+
+  <div class="row">
+    <div class="field">
+      <label for="pet-name">Nombre</label>
+      <input id="pet-name" maxlength="80" [value]="name()" (input)="name.set($any($event.target).value)" [attr.aria-invalid]="!!err('name')" />
+      @if (err('name'); as e) { <small class="field-error">{{ e }}</small> }
+    </div>
+    <div class="field">
+      <label for="pet-breed">Raza <span class="optional">(opcional)</span></label>
+      <input id="pet-breed" maxlength="80" [value]="breed()" (input)="breed.set($any($event.target).value)" placeholder="Mestizo, Beagle…" />
+    </div>
+  </div>
+
+  <fieldset class="field">
+    <legend>Especie</legend>
+    <div class="species" role="radiogroup" [attr.aria-invalid]="!!err('species')">
+      @for (s of options().species; track s.value) {
+        <button type="button" role="radio" class="species-option" [class.on]="species() === s.value" [attr.aria-checked]="species() === s.value"
+                (click)="species.set(s.value)">{{ s.label }}</button>
+      }
+    </div>
+    @if (err('species'); as e) { <small class="field-error">{{ e }}</small> }
+  </fieldset>
+
+  <div class="field">
+    <label for="pet-features">Rasgos identificativos</label>
+    <textarea id="pet-features" rows="3" maxlength="300" [value]="features()" (input)="features.set($any($event.target).value)"
+              placeholder="Color, tamaño, señas particulares, collar…" [attr.aria-invalid]="!!err('features')"></textarea>
+    @if (err('features'); as e) { <small class="field-error">{{ e }}</small> }
+  </div>
+
+  @if (!editing() && species()) {
+    <div class="requirements">
+      <taji-icon name="file-text" [size]="15" />
+      @if (requiredDocs().length) {
+        <span>El reglamento pide: <strong>{{ requiredDocs().map(r => r.name).join(', ') }}</strong>. Podrás cargarlos en la ficha.</span>
+      } @else {
+        <span>El condominio no exige documentos para esta especie.</span>
+      }
+    </div>
+  }
+
+  @if (error(); as message) { <p class="inline-error" role="alert"><taji-icon name="alert-triangle" [size]="15" />{{ message }}</p> }
+
+  <footer>
+    <button type="button" class="button secondary" (click)="closed.emit()">Cancelar</button>
+    <button type="submit" class="button primary" [disabled]="busy()">
+      <taji-icon [name]="busy() ? 'loader' : 'check'" [size]="15" />{{ busy() ? 'Guardando…' : editing() ? 'Guardar cambios' : 'Registrar' }}</button>
+  </footer>
+</form>

@@ -1,0 +1,13 @@
+:host { display: grid; gap: 0.5rem; --border: var(--taji-border, #dce4ed); --muted: var(--taji-muted, #6f7f93); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.drop { display: grid; justify-items: center; gap: 0.25rem; padding: 1rem; border: 1.5px dashed var(--border); border-radius: 0.9rem;
+  background: #fafcff; color: var(--muted); text-align: center; font-size: 0.84rem; transition: border-color 0.15s, background 0.15s;
+  b { color: var(--taji-ink, #10233c); } small { font-size: 0.72rem; }
+  &.over { border-color: var(--taji-primary, #0f6fff); background: var(--taji-primary-soft, #eaf4ff); } }
+.link { color: var(--taji-primary-strong, #075ad7); font-weight: 700; cursor: pointer; text-decoration: underline; font-size: inherit; }
+.rejected { margin: 0; color: #c92a2a; font-size: 0.76rem; font-weight: 650; }
+.files { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem;
+  li { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.5rem 0.4rem 0.7rem; border: 1px solid var(--border); border-radius: 0.7rem; font-size: 0.8rem; }
+  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } small { color: var(--muted); } }
+.icon-button { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border: 0; border-radius: 0.5rem; background: transparent; color: inherit; cursor: pointer;
+  &:hover { background: #f1f4f8; } }

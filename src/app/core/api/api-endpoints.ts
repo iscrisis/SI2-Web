@@ -16,6 +16,32 @@ export const API_ENDPOINTS = {
     investigationEvent: (source: string, id: string) =>
       `/paquete8/cu40/investigations/events/${encodeURIComponent(source)}/${encodeURIComponent(id)}/`,
   },
+  // PK09 — Gestión de Convivencia y Control Residencial
+  residentialControl: {
+    parkingOptions: '/paquete9/cu41/options/',
+    parkingSummary: '/paquete9/cu41/summary/',
+    vehicles: '/paquete9/cu41/vehicles/',
+    vehicle: (id: number) => `/paquete9/cu41/vehicles/${id}/`,
+    spots: '/paquete9/cu41/spots/',
+    spot: (id: number) => `/paquete9/cu41/spots/${id}/`,
+    spotAction: (id: number, action: 'assign' | 'unassign' | 'occupy' | 'release') => `/paquete9/cu41/spots/${id}/${action}/`,
+    parkingAuthorizations: '/paquete9/cu41/authorizations/',
+    parkingHistory: '/paquete9/cu41/history/',
+    infractionOptions: '/paquete9/cu42/options/',
+    infractionCases: '/paquete9/cu42/cases/',
+    infractionCase: (id: number) => `/paquete9/cu42/cases/${id}/`,
+    infractionAction: (id: number, action: string) => `/paquete9/cu42/cases/${id}/${action}/`,
+    infractionEvidence: (id: number, evidenceId: number) => `/paquete9/cu42/cases/${id}/evidence/${evidenceId}/download/`,
+    petOptions: '/paquete9/cu43/options/',
+    petSummary: '/paquete9/cu43/summary/',
+    pets: '/paquete9/cu43/pets/',
+    pet: (id: number) => `/paquete9/cu43/pets/${id}/`,
+    petAction: (id: number, action: string) => `/paquete9/cu43/pets/${id}/${action}/`,
+    petDocument: (id: number, documentId: number, action: 'download' | 'review') =>
+      `/paquete9/cu43/pets/${id}/documents/${documentId}/${action}/`,
+    petRequirements: '/paquete9/cu43/requirements/',
+    petRequirement: (id: number) => `/paquete9/cu43/requirements/${id}/`,
+  },
   assets: {
     root: '/assets/',
     detail: (id: number) => `/assets/${id}/`,

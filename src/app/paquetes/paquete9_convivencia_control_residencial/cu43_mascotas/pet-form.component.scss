@@ -1,0 +1,23 @@
+@use '../pk09';
+
+:host { display: contents; }
+.dialog-icon { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 0.8rem; background: var(--ps-APPROVED); color: #fff;
+  background: linear-gradient(135deg, #1f7a4d, #1d4a46); }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.7rem; }
+.field { display: grid; gap: 0.3rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0; margin-bottom: 0.3rem; font-size: 0.76rem; font-weight: 700; color: var(--muted); }
+.optional { font-weight: 500; }
+.field-error { color: var(--danger); font-size: 0.74rem; font-weight: 650; }
+.species { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; }
+.species-option { min-height: 2.6rem; border: 1.5px solid var(--border); border-radius: 0.8rem; background: #fff; font: inherit; font-size: 0.84rem; font-weight: 700; color: inherit; cursor: pointer;
+  &:hover { border-color: var(--primary); }
+  &.on { border-color: var(--ps-APPROVED); color: var(--ps-APPROVED); background: color-mix(in srgb, var(--ps-APPROVED) 8%, #fff); } }
+.requirements { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.65rem 0.8rem; border-radius: 0.8rem; background: var(--primary-soft); color: var(--primary-strong); font-size: 0.8rem; }
+@media (max-width: 520px) { .species { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.req-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem;
+  li { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 0.8rem;
+    > div { display: grid; flex: 1; min-width: 0; } small { color: var(--muted); font-size: 0.74rem; }
+    &.off { opacity: 0.6; strong { text-decoration: line-through; } } } }
+.req-form { display: grid; gap: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--border);
+  footer { display: flex; justify-content: flex-end; gap: 0.5rem; } }
+.empty { padding: 0.6rem 0; }

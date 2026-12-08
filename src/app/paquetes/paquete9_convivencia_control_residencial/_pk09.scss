@@ -1,0 +1,67 @@
+// Base visual compartida por los componentes de PK09 (tokens TAJI).
+:host {
+  display: block;
+  color: var(--taji-ink, #10233c);
+  --ok: #1f7a4d; --ok-soft: #e6f7ee; --warn: #b35c00; --warn-soft: #fff4e5; --danger: #c92a2a; --danger-soft: #ffe9e9;
+  --primary: var(--taji-primary, #0f6fff); --primary-strong: var(--taji-primary-strong, #075ad7); --primary-soft: var(--taji-primary-soft, #eaf4ff);
+  --muted: var(--taji-muted, #6f7f93); --border: var(--taji-border, #dce4ed);
+  --st-AVAILABLE: #0f6fff; --st-ASSIGNED: #1f7a4d; --st-OCCUPIED: #b35c00; --st-INACTIVE: #94a3b8;
+}
+h2 { margin: 0; font-size: 1.05rem; font-weight: 780; letter-spacing: -0.01em; }
+.muted { color: var(--muted); font-size: 0.8rem; margin: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+label { font-size: 0.76rem; font-weight: 700; color: var(--muted); }
+input, select { width: 100%; min-height: 2.6rem; padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 0.75rem; background: #fff; color: inherit; font: inherit; font-size: 0.88rem;
+  &:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--taji-focus, rgba(15, 111, 255, 0.17)); }
+  &[aria-invalid='true'] { border-color: var(--danger); } &:disabled { background: #f6f8fb; } }
+.button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.6rem; padding: 0.5rem 1rem;
+  border-radius: 0.8rem; border: 1px solid transparent; font: inherit; font-weight: 700; font-size: 0.86rem; cursor: pointer; white-space: nowrap; transition: transform 0.15s, box-shadow 0.15s;
+  &:not(:disabled):active { transform: translateY(1px); } &:disabled { opacity: 0.55; cursor: not-allowed; }
+  &.primary { color: #fff; background: linear-gradient(135deg, var(--primary), var(--primary-strong)); box-shadow: 0 10px 20px rgba(15, 111, 255, 0.18); }
+  &.secondary { background: #fff; border-color: var(--border); color: inherit; &:not(:disabled):hover { border-color: var(--primary); color: var(--primary-strong); } }
+  &.danger { color: #fff; background: var(--danger); }
+  &.compact { min-height: 2.2rem; padding: 0.35rem 0.8rem; font-size: 0.8rem; } }
+.icon-button { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; border-radius: 0.7rem; border: 1px solid var(--border); background: #fff; color: inherit; cursor: pointer; flex: none;
+  &:hover { border-color: var(--primary); color: var(--primary-strong); }
+  &.danger:hover { border-color: var(--danger); color: var(--danger); }
+  &.small { width: 1.9rem; height: 1.9rem; border: 0; background: transparent; } }
+.pill { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.16rem 0.55rem; border-radius: 2rem; font-size: 0.7rem; font-weight: 750; background: #eef2f7; color: #475569; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.55rem; border-radius: 0.5rem; border: 1px solid var(--border); background: #fff; font: inherit; font-size: 0.74rem; font-weight: 700; color: inherit; }
+@each $s in AVAILABLE, ASSIGNED, OCCUPIED, INACTIVE {
+  .st-#{$s} { --st: var(--st-#{$s}); }
+}
+.chip[class*='st-'], .pill[class*='st-'] { color: var(--st); border-color: color-mix(in srgb, var(--st) 35%, transparent); background: color-mix(in srgb, var(--st) 9%, #fff); }
+.plate-tag { display: inline-block; padding: 0.08rem 0.45rem; border: 1.5px solid #1e293b; border-radius: 0.35rem; background: #fff; color: #0f172a;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 0.8em; font-weight: 800; letter-spacing: 0.08em; }
+.plate-input { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.inline-error { display: flex; align-items: center; gap: 0.45rem; margin: 0; padding: 0.6rem 0.8rem; border-radius: 0.8rem; background: var(--danger-soft); color: var(--danger); font-size: 0.82rem; font-weight: 650; }
+.state { display: grid; justify-items: center; gap: 0.6rem; padding: 2.4rem 1rem; text-align: center; color: var(--muted);
+  p { margin: 0; color: var(--taji-ink, #10233c); font-weight: 650; }
+  &.error { border: 1px solid #ffc9c9; border-radius: 1rem; background: #fff5f5; color: var(--danger); } }
+.skeleton { min-height: 3.5rem; border-radius: 0.9rem; background: linear-gradient(90deg, #f1f4f8 25%, #e7ecf2 50%, #f1f4f8 75%); background-size: 200% 100%; animation: shimmer 1.3s infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(15, 27, 45, 0.42); backdrop-filter: blur(2px); animation: fade 0.18s ease; }
+.dialog { position: fixed; z-index: 61; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; gap: 0.7rem;
+  width: min(28rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow-y: auto; padding: 1.25rem; border-radius: 1.2rem; background: #fff;
+  box-shadow: 0 30px 60px rgba(15, 27, 45, 0.25); animation: pop 0.2s ease;
+  &.wide { width: min(44rem, calc(100vw - 2rem)); }
+  > header { display: flex; align-items: flex-start; gap: 0.75rem; > div { flex: 1; } > h2 { flex: 1; } }
+  > footer { display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.4rem; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { from { opacity: 0; transform: translate(-50%, -46%); } }
+@media (max-width: 560px) { .dialog > footer .button { flex: 1; } }
+@media (prefers-reduced-motion: reduce) { .skeleton, .backdrop, .dialog { animation: none; } }
+
+// Estados de expedientes de CU42.
+:host { --cs-REPORTED: #6366f1; --cs-VERIFIED: #0f6fff; --cs-NOTIFIED: #b35c00; --cs-IN_REVIEW: #7c3aed; --cs-RESOLVED: #1f7a4d; --cs-ARCHIVED: #64748b; }
+@each $s in REPORTED, VERIFIED, NOTIFIED, IN_REVIEW, RESOLVED, ARCHIVED {
+  .cs-#{$s} { --cs: var(--cs-#{$s}); }
+}
+textarea { width: 100%; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 0.75rem; font: inherit; font-size: 0.88rem; resize: vertical; color: inherit; background: #fff;
+  &:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--taji-focus, rgba(15, 111, 255, 0.17)); } }
+
+// Estados de mascotas de CU43.
+:host { --ps-PENDING: #b35c00; --ps-OBSERVED: #c2410c; --ps-APPROVED: #1f7a4d; --ps-REJECTED: #c92a2a; --ps-INACTIVE: #64748b; }
+@each $s in PENDING, OBSERVED, APPROVED, REJECTED, INACTIVE {
+  .ps-#{$s} { --ps: var(--ps-#{$s}); }
+}

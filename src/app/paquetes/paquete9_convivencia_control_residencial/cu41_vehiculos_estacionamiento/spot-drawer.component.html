@@ -1,0 +1,157 @@
+<div class="backdrop" (click)="closed.emit()"></div>
+<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cu41-drawer-title">
+  <header class="drawer-head">
+    @if (spot(); as s) {
+      <span class="drawer-badge" [class]="'drawer-badge st-' + s.state"><taji-icon [name]="s.occupancy ? 'car' : 'parking'" [size]="22" /></span>
+      <div>
+        <h2 id="cu41-drawer-title">Plaza {{ s.code }}</h2>
+        <span class="pill" [class]="'pill st-' + s.state">{{ s.state_label }}</span>
+        @if (s.location) { <span class="muted"> · {{ s.location }}</span> }
+      </div>
+    } @else { <h2 id="cu41-drawer-title">Plaza</h2> }
+    <button type="button" class="icon-button" (click)="closed.emit()" aria-label="Cerrar panel"><taji-icon name="x" [size]="16" /></button>
+  </header>
+
+  @if (loadError(); as message) {
+    <div class="state error" role="alert"><taji-icon name="alert-triangle" [size]="20" /><p>{{ message }}</p>
+      <button type="button" class="button secondary" (click)="load()">Reintentar</button></div>
+  } @else if (spot(); as s) {
+    <div class="drawer-body">
+      @if (error(); as message) { <p class="inline-error" role="alert"><taji-icon name="alert-triangle" [size]="15" />{{ message }}</p> }
+
+      <!-- Asignación permanente -->
+      <section class="block">
+        <h3><taji-icon name="home" [size]="15" />Asignación permanente</h3>
+        @if (s.assignment; as a) {
+          <div class="fact-card">
+            <strong>Unidad {{ a.unit.code }}</strong>
+            <span>Desde {{ dateTime(a.started_at) }}{{ a.notes ? ' · ' + a.notes : '' }}</span>
+          </div>
+          @if (perms().manage_parking) {
+            @if (confirmUnassign()) {
+              <div class="confirm">
+                <span>¿Desasignar la plaza de la unidad {{ a.unit.code }}?</span>
+                <button type="button" class="button secondary compact" (click)="confirmUnassign.set(false)">Cancelar</button>
+                <button type="button" class="button danger compact" [disabled]="busy()"
+                        (click)="act('unassign', unassignMessage)">Desasignar</button>
+              </div>
+            } @else {
+              <button type="button" class="button secondary compact" [disabled]="busy() || !!s.occupancy"
+                      [title]="s.occupancy ? 'Registra la salida antes de desasignar' : ''" (click)="confirmUnassign.set(true)">
+                <taji-icon name="x-circle" [size]="14" />Desasignar</button>
+            }
+          }
+        } @else if (perms().manage_parking && s.is_active) {
+          <form class="inline-form" (submit)="$event.preventDefault(); act('assign', assignMessage)">
+            <label for="cu41-assign-unit">Unidad habitacional</label>
+            <select id="cu41-assign-unit" (change)="unitId.set(+$any($event.target).value || null)">
+              <option value="">Selecciona una unidad…</option>
+              @for (u of options().units; track u.id) { <option [value]="u.id" [selected]="unitId() === u.id">{{ u.code }}</option> }
+            </select>
+            <input aria-label="Notas de la asignación" maxlength="200" placeholder="Notas (opcional)" [value]="notes()" (input)="notes.set($any($event.target).value)" />
+            <button type="submit" class="button primary" [disabled]="busy() || !unitId()"><taji-icon name="link" [size]="15" />Asignar plaza</button>
+          </form>
+        } @else {
+          <p class="muted">{{ s.is_active ? 'La plaza no está asignada a ninguna unidad.' : 'La plaza está inactiva.' }}</p>
+        }
+      </section>
+
+      <!-- Ocupación temporal -->
+      <section class="block">
+        <h3><taji-icon name="car" [size]="15" />Ocupación actual</h3>
+        @if (s.occupancy; as o) {
+          <div class="fact-card occupied">
+            <strong><span class="plate-tag">{{ o.vehicle.plate }}</span> estacionado</strong>
+            <span>Ingreso {{ dateTime(o.entered_at) }}{{ o.registered_by ? ' · registró ' + o.registered_by.name : '' }}</span>
+          </div>
+          @if (perms().operate) {
+            <button type="button" class="button primary" [disabled]="busy()" (click)="act('release', releaseMessage)">
+              <taji-icon name="log-out" [size]="15" />Registrar salida y liberar</button>
+          }
+        } @else if (s.assignment) {
+          <p class="muted">Libre. La asignación a la unidad {{ s.assignment.unit.code }} se mantiene.</p>
+          @if (perms().operate) {
+            <form class="inline-form" (submit)="$event.preventDefault(); act('occupy', occupyMessage)">
+              <label for="cu41-occupy-vehicle">Vehículo autorizado</label>
+              @if (s.authorized_vehicles.length) {
+                <select id="cu41-occupy-vehicle" (change)="vehicleId.set(+$any($event.target).value || null)">
+                  <option value="">Otra placa…</option>
+                  @for (v of s.authorized_vehicles; track v.id) {
+                    <option [value]="v.id" [selected]="vehicleId() === v.id">{{ v.plate }} · {{ v.label }}</option>
+                  }
+                </select>
+              }
+              @if (!vehicleId()) {
+                <input aria-label="Placa del vehículo" maxlength="20" placeholder="Placa" [value]="plate()" (input)="plate.set($any($event.target).value)" />
+              }
+              <button type="submit" class="button primary" [disabled]="busy() || (!vehicleId() && !plate().trim())">
+                <taji-icon name="car" [size]="15" />Registrar ocupación</button>
+            </form>
+          }
+        } @else {
+          <p class="muted">Sin asignación no hay vehículos autorizados para ocuparla.</p>
+        }
+        @if (s.assignment && s.authorized_vehicles.length) {
+          <div class="authorized">
+            <small>Autorizados:</small>
+            @for (v of s.authorized_vehicles; track v.id) { <span class="chip">{{ v.plate }}</span> }
+          </div>
+        }
+      </section>
+
+      <!-- Administración de la plaza -->
+      @if (perms().manage_parking) {
+        <section class="block">
+          <h3><taji-icon name="wrench" [size]="15" />Administración</h3>
+          @if (editing()) {
+            <form class="inline-form" (submit)="$event.preventDefault(); saveEdit()">
+              <label for="cu41-edit-code">Código</label>
+              <input id="cu41-edit-code" maxlength="20" [value]="code()" (input)="code.set($any($event.target).value)" />
+              <label for="cu41-edit-location">Ubicación</label>
+              <input id="cu41-edit-location" maxlength="120" [value]="location()" (input)="location.set($any($event.target).value)" />
+              <div class="row-buttons">
+                <button type="button" class="button secondary compact" (click)="editing.set(false)">Cancelar</button>
+                <button type="submit" class="button primary compact" [disabled]="busy() || !code().trim()">Guardar</button>
+              </div>
+            </form>
+          } @else {
+            <div class="row-buttons">
+              <button type="button" class="button secondary compact" (click)="startEdit()"><taji-icon name="edit-2" [size]="14" />Editar</button>
+              <button type="button" class="button secondary compact" [disabled]="busy() || (s.is_active && !!s.assignment)"
+                      [title]="s.is_active && s.assignment ? 'Desasigna la plaza antes de desactivarla' : ''" (click)="toggleActive()">
+                <taji-icon [name]="s.is_active ? 'ban' : 'check-circle'" [size]="14" />{{ s.is_active ? 'Desactivar' : 'Activar' }}</button>
+            </div>
+          }
+        </section>
+      }
+
+      <!-- Trazabilidad -->
+      <section class="block">
+        <h3><taji-icon name="clock" [size]="15" />Historial de la plaza</h3>
+        @if (!s.assignment_history.length && !s.occupancy_history.length) {
+          <p class="muted">Sin movimientos todavía.</p>
+        }
+        @if (s.occupancy_history.length) {
+          <h4>Ocupaciones</h4>
+          <ol class="mini-timeline">
+            @for (o of s.occupancy_history; track o.id) {
+              <li><b>{{ o.vehicle.plate }}</b> · Unidad {{ o.unit_code }}
+                <small>{{ dateTime(o.entered_at) }} → {{ o.released_at ? dateTime(o.released_at) : 'en curso' }}</small></li>
+            }
+          </ol>
+        }
+        @if (s.assignment_history.length) {
+          <h4>Asignaciones</h4>
+          <ol class="mini-timeline">
+            @for (a of s.assignment_history; track a.id) {
+              <li><b>Unidad {{ a.unit.code }}</b>{{ a.assigned_by ? ' · ' + a.assigned_by.name : '' }}
+                <small>{{ dateTime(a.started_at) }} → {{ dateTime(a.ended_at) }}</small></li>
+            }
+          </ol>
+        }
+      </section>
+    </div>
+  } @else {
+    <div class="drawer-body"><div class="skeleton"></div><div class="skeleton"></div></div>
+  }
+</aside>

@@ -1,0 +1,63 @@
+<div class="backdrop" (click)="closed.emit()"></div>
+<form class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="cu42-form-title" (submit)="$event.preventDefault(); submit()">
+  <header>
+    <span class="dialog-icon"><taji-icon name="file-text" [size]="20" /></span>
+    <div><h2 id="cu42-form-title">Reportar posible infracción</h2>
+      <p class="muted">Se registra como reporte: la administración verificará su relación con el reglamento antes de notificar.</p></div>
+    <button type="button" class="icon-button small" (click)="closed.emit()" aria-label="Cerrar"><taji-icon name="x" [size]="16" /></button>
+  </header>
+
+  @if (error(); as message) { <p class="inline-error" role="alert"><taji-icon name="alert-triangle" [size]="15" />{{ message }}</p> }
+
+  <div class="form-grid">
+    <div class="field">
+      <label for="cu42-f-date">Fecha y hora del hecho *</label>
+      <input id="cu42-f-date" type="datetime-local" [max]="maxDate" [value]="occurredAt()" (input)="occurredAt.set($any($event.target).value)"
+             [attr.aria-invalid]="!!fieldErrors()['occurred_at']" />
+      @if (fieldErrors()['occurred_at']; as e) { <small class="field-error">{{ e }}</small> }
+    </div>
+    <div class="field">
+      <label for="cu42-f-reason">Motivo *</label>
+      <input id="cu42-f-reason" maxlength="160" placeholder="Ej. Ruidos molestos en horario nocturno" [value]="reason()" (input)="reason.set($any($event.target).value)" />
+    </div>
+    <div class="field">
+      <label for="cu42-f-unit">Unidad *</label>
+      <select id="cu42-f-unit" (change)="setUnit(+$any($event.target).value || null)" [attr.aria-invalid]="!!fieldErrors()['unit_id']">
+        <option value="">Selecciona…</option>
+        @for (u of options().units; track u.id) { <option [value]="u.id" [selected]="unitId() === u.id">{{ u.code }}</option> }
+      </select>
+      @if (fieldErrors()['unit_id']; as e) { <small class="field-error">{{ e }}</small> }
+    </div>
+    <div class="field">
+      <label for="cu42-f-resident">Responsable relacionado</label>
+      <select id="cu42-f-resident" [disabled]="!unitId()" (change)="residentId.set(+$any($event.target).value || null)"
+              [attr.aria-invalid]="!!fieldErrors()['resident_id']">
+        <option value="">{{ unitId() ? 'Sin identificar todavía' : 'Elige primero la unidad' }}</option>
+        @for (r of residents(); track r.id) { <option [value]="r.id" [selected]="residentId() === r.id">{{ r.name }}</option> }
+      </select>
+      @if (fieldErrors()['resident_id']; as e) { <small class="field-error">{{ e }}</small> }
+    </div>
+    <div class="field span">
+      <label for="cu42-f-vehicle">Vehículo involucrado</label>
+      <select id="cu42-f-vehicle" [disabled]="!vehicles().length" (change)="vehicleId.set(+$any($event.target).value || null)">
+        <option value="">{{ vehicles().length ? 'Ninguno' : 'La unidad no tiene vehículos registrados' }}</option>
+        @for (v of vehicles(); track v.id) { <option [value]="v.id" [selected]="vehicleId() === v.id">{{ v.plate }}</option> }
+      </select>
+    </div>
+    <div class="field span">
+      <label for="cu42-f-description">Descripción de los hechos *</label>
+      <textarea id="cu42-f-description" rows="4" maxlength="4000" placeholder="Qué ocurrió, dónde y quién lo observó (mínimo 10 caracteres)."
+                [value]="description()" (input)="description.set($any($event.target).value)"></textarea>
+    </div>
+    <div class="field span">
+      <span class="label">Evidencias</span>
+      <taji-cu42-evidence-picker [(files)]="files" [extensions]="options().limits.extensions" [maxMb]="options().limits.max_file_mb" />
+    </div>
+  </div>
+
+  <footer>
+    <button type="button" class="button secondary" (click)="closed.emit()">Cancelar</button>
+    <button type="submit" class="button primary" [disabled]="saving() || !valid()">
+      <taji-icon [name]="saving() ? 'loader' : 'check'" [size]="15" />Registrar reporte</button>
+  </footer>
+</form>

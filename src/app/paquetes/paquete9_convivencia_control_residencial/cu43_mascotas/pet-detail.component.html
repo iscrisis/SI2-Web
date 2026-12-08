@@ -1,0 +1,274 @@
+<div class="backdrop" (click)="closed.emit()"></div>
+<aside class="sheet" role="dialog" aria-modal="true" aria-labelledby="pet-title">
+  @if (loadError(); as message) {
+    <div class="sheet-body"><div class="state error" role="alert"><taji-icon name="alert-triangle" [size]="22" /><p>{{ message }}</p>
+      <div class="panel-buttons"><button type="button" class="button secondary" (click)="closed.emit()">Cerrar</button>
+        <button type="button" class="button primary" (click)="load()">Reintentar</button></div></div></div>
+  } @else if (detail(); as pet) {
+    <header [class]="'sheet-head ps-' + (pet.is_active ? pet.status : 'INACTIVE')">
+      <span class="head-avatar" aria-hidden="true">{{ pet.species === 'DOG' ? '🐕' : pet.species === 'CAT' ? '🐈' : pet.species === 'BIRD' ? '🦜' : '🐾' }}</span>
+      <div class="head-main">
+        <span class="code">{{ pet.code }}</span>
+        <h2 id="pet-title">{{ pet.name }}</h2>
+        <div class="head-pills">
+          @if (pet.is_active) {
+            <span class="pill"><taji-icon [name]="statusIcon[pet.status]" [size]="12" />{{ pet.status_label }}</span>
+          } @else {
+            <span class="pill"><taji-icon name="ban" [size]="12" />De baja</span>
+          }
+          <span class="pill"><taji-icon name="home" [size]="12" />{{ pet.unit.code }}</span>
+          <span class="pill"><taji-icon name="user-check" [size]="12" />{{ pet.resident.name }}</span>
+        </div>
+      </div>
+      <button type="button" class="icon-button" (click)="closed.emit()" aria-label="Cerrar ficha"><taji-icon name="x" [size]="17" /></button>
+    </header>
+
+    <div class="sheet-body">
+      @if (!pet.is_active) {
+        <div class="banner muted-banner"><taji-icon name="ban" [size]="16" />
+          <div><strong>Dada de baja el {{ date(pet.deactivated_at) }}</strong><p>{{ pet.deactivation_reason }}</p></div></div>
+      } @else if (pet.status === 'OBSERVED') {
+        <div class="banner warn"><taji-icon name="alert-triangle" [size]="16" />
+          <div><strong>Con observaciones</strong><p>{{ pet.review_note || 'Revisa los documentos observados y reemplázalos.' }}</p></div></div>
+      } @else if (pet.status === 'REJECTED') {
+        <div class="banner danger"><taji-icon name="x-circle" [size]="16" />
+          <div><strong>Registro rechazado</strong><p>{{ pet.review_note }}</p></div></div>
+      } @else if (pet.status === 'APPROVED') {
+        <div class="banner ok"><taji-icon name="check-circle" [size]="16" />
+          <div><strong>Autorizada</strong><p>Por {{ pet.reviewed_by?.name }} el {{ date(pet.reviewed_at) }}.</p></div></div>
+      }
+
+      @if (toolbar().length) {
+        <div class="actions">
+          @for (a of toolbar(); track a) {
+            <button type="button" class="button compact" [class]="'button compact ' + actionMeta[a]!.tone" [class.active]="panel() === a"
+                    (click)="open(a)" [disabled]="busy()"><taji-icon [name]="actionMeta[a]!.icon" [size]="14" />{{ actionMeta[a]!.label }}</button>
+          }
+        </div>
+      }
+
+      @if (panel(); as p) {
+        <form class="action-panel" (submit)="$event.preventDefault(); submitPanel()">
+          @switch (p) {
+            @case ('approve') {
+              <span class="label">Autorizar a {{ pet.name }}</span>
+              <p class="hint">Se exige que todos los documentos obligatorios estén aprobados.</p>
+              <textarea rows="2" maxlength="500" placeholder="Comentario (opcional)" [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+            }
+            @case ('request_correction') {
+              <label class="label" for="p-note">¿Qué debe corregir el residente?</label>
+              <textarea id="p-note" rows="3" maxlength="500" [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+            }
+            @case ('reject') {
+              <label class="label" for="p-note">Motivo del rechazo</label>
+              <textarea id="p-note" rows="3" maxlength="500" [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+              <p class="hint">El residente será notificado. El registro se conserva en el historial.</p>
+            }
+            @case ('transfer') {
+              <span class="label">Nueva unidad y responsable</span>
+              <div class="row">
+                <select aria-label="Unidad" [value]="unitId() ?? ''" (change)="selectTransferUnit($any($event.target).value)">
+                  @for (u of options().units; track u.id) { <option [value]="u.id">{{ u.code }}</option> }
+                </select>
+                <select aria-label="Responsable" [value]="residentId() ?? ''" (change)="residentId.set(+$any($event.target).value || null)"
+                        [disabled]="!options().permissions.manage">
+                  <option value="">{{ transferResidents().length ? 'Selecciona…' : 'Sin residentes activos en la unidad' }}</option>
+                  @for (r of transferResidents(); track r.id) { <option [value]="r.id">{{ r.name }}</option> }
+                </select>
+              </div>
+              <input maxlength="200" placeholder="Motivo (opcional)" [value]="note()" (input)="note.set($any($event.target).value)" />
+              <p class="hint">El responsable debe vivir en la unidad elegida. El cambio queda en el historial.</p>
+            }
+            @case ('deactivate') {
+              <label class="label" for="p-note">Motivo de la baja</label>
+              <textarea id="p-note" rows="2" maxlength="300" placeholder="Fallecimiento, mudanza, adopción…" [value]="note()"
+                        (input)="note.set($any($event.target).value)"></textarea>
+              <label class="check"><input type="checkbox" [checked]="confirm()" (change)="confirm.set($any($event.target).checked)" />
+                Confirmo la baja de {{ pet.name }}. Sus documentos e historial se conservan.</label>
+            }
+            @case ('link') {
+              <label class="label" for="p-link">Expediente de infracción o incidencia</label>
+              @if (linkOptions(); as lo) {
+                <select id="p-link" [value]="linkTarget()" (change)="linkTarget.set($any($event.target).value)">
+                  <option value="">Selecciona…</option>
+                  @if (lo.infraction_cases.length) {
+                    <optgroup label="Infracciones (CU42) de la unidad">
+                      @for (c of lo.infraction_cases; track c.id) { <option [value]="'case:' + c.id">{{ c.code }} · {{ c.title }} ({{ c.status_label }})</option> }
+                    </optgroup>
+                  }
+                  @if (lo.incidents.length) {
+                    <optgroup label="Incidencias">
+                      @for (i of lo.incidents; track i.id) { <option [value]="'inc:' + i.id">{{ i.code }} · {{ i.title }} ({{ i.status_label }})</option> }
+                    </optgroup>
+                  }
+                </select>
+                @if (!lo.infraction_cases.length && !lo.incidents.length) { <p class="hint">No hay expedientes ni incidencias para vincular.</p> }
+              } @else { <div class="skeleton"></div> }
+              <input maxlength="200" placeholder="Nota (opcional)" [value]="note()" (input)="note.set($any($event.target).value)" />
+              <p class="hint">Vincular no genera infracciones ni sanciones.</p>
+            }
+          }
+          <div class="panel-buttons">
+            <button type="button" class="button secondary" (click)="panel.set(null)">Cancelar</button>
+            <button type="submit" [class]="'button ' + (p === 'deactivate' || p === 'reject' ? 'danger' : 'primary')" [disabled]="busy() || panelInvalid()">
+              <taji-icon [name]="busy() ? 'loader' : 'check'" [size]="15" />{{ busy() ? 'Procesando…' : 'Confirmar' }}</button>
+          </div>
+        </form>
+      }
+
+      @if (error(); as message) { <p class="inline-error" role="alert"><taji-icon name="alert-triangle" [size]="15" />{{ message }}</p> }
+
+      <section class="block">
+        <h3><taji-icon name="paw" [size]="16" />Ficha</h3>
+        <dl class="facts">
+          <div><dt>Especie</dt><dd>{{ pet.species_label }}</dd></div>
+          <div><dt>Raza</dt><dd>{{ pet.breed || '—' }}</dd></div>
+          <div class="wide"><dt>Rasgos identificativos</dt><dd>{{ pet.features }}</dd></div>
+          <div><dt>Unidad</dt><dd>{{ pet.unit.code }}</dd></div>
+          <div><dt>Responsable</dt><dd>{{ pet.resident.name }}</dd></div>
+          <div><dt>Registrada</dt><dd>{{ date(pet.created_at) }}</dd></div>
+          <div><dt>Registrada por</dt><dd>{{ pet.created_by?.name ?? '—' }}</dd></div>
+        </dl>
+      </section>
+
+      @if (privateView()) {
+        <section class="block">
+          <h3><taji-icon name="file-text" [size]="16" />Documentos <span class="count">{{ currentDocs().length }}</span></h3>
+          @if (!pet.requirements.length) {
+            <p class="hint">El reglamento del condominio no exige documentos para esta especie.</p>
+          }
+          <ul class="docs">
+            @for (req of pet.requirements; track req.id) {
+              @let doc = docFor(req.document_id);
+              <li [class]="'doc ds-' + req.status">
+                <span class="doc-icon"><taji-icon [name]="docIcon[req.status]" [size]="16" /></span>
+                <div class="doc-main">
+                  <strong>{{ req.name }} <span class="req-tag">Obligatorio</span></strong>
+                  @if (doc) {
+                    <small>{{ doc.name }} · {{ size(doc.size) }} · {{ date(doc.uploaded_at) }} · {{ doc.status_label }}</small>
+                    @if (doc.review_note) { <small class="obs">“{{ doc.review_note }}” — {{ doc.reviewed_by?.name }}, {{ date(doc.reviewed_at, true) }}</small> }
+                  } @else {
+                    <small>{{ req.description || 'Sin cargar' }}</small>
+                  }
+                </div>
+                <div class="doc-actions">
+                  @if (doc) {
+                    <button type="button" class="icon-button" (click)="download(doc)" [attr.aria-label]="'Descargar ' + req.name"><taji-icon name="download" [size]="15" /></button>
+                    @if (actions().includes('review') && doc.status !== 'APPROVED') {
+                      <button type="button" class="button compact primary" [disabled]="busy()" (click)="review(doc, 'APPROVED')">Aprobar</button>
+                      <button type="button" class="button compact secondary" [disabled]="busy()" (click)="startObserve(doc)">Observar</button>
+                    }
+                  }
+                  @if (actions().includes('upload_document') && req.status !== 'APPROVED') {
+                    <label class="button compact secondary upload" [class.busy]="uploadingFor() === req.id">
+                      <taji-icon [name]="uploadingFor() === req.id ? 'loader' : 'upload'" [size]="14" />{{ doc ? 'Reemplazar' : 'Cargar' }}
+                      <input type="file" class="sr-only" [accept]="accept()" [disabled]="busy()" (change)="upload($event, req.id)" />
+                    </label>
+                  }
+                </div>
+                @if (doc && observing() === doc.id) {
+                  <div class="observe">
+                    <textarea rows="2" maxlength="500" placeholder="Observación para el residente" [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+                    <div class="panel-buttons">
+                      <button type="button" class="button compact secondary" (click)="observing.set(null)">Cancelar</button>
+                      <button type="button" class="button compact danger" [disabled]="busy() || !note().trim()" (click)="review(doc, 'OBSERVED')">Enviar observación</button>
+                    </div>
+                  </div>
+                }
+              </li>
+            }
+            @for (doc of extraDocs(); track doc.id) {
+              <li [class]="'doc ds-' + doc.status">
+                <span class="doc-icon"><taji-icon [name]="docIcon[doc.status]" [size]="16" /></span>
+                <div class="doc-main">
+                  <strong>{{ doc.type }}</strong>
+                  <small>{{ doc.name }} · {{ size(doc.size) }} · {{ date(doc.uploaded_at) }} · {{ doc.status_label }}</small>
+                  @if (doc.review_note) { <small class="obs">“{{ doc.review_note }}” — {{ doc.reviewed_by?.name }}</small> }
+                </div>
+                <div class="doc-actions">
+                  <button type="button" class="icon-button" (click)="download(doc)" [attr.aria-label]="'Descargar ' + doc.name"><taji-icon name="download" [size]="15" /></button>
+                  @if (actions().includes('review') && doc.status === 'PENDING') {
+                    <button type="button" class="button compact primary" [disabled]="busy()" (click)="review(doc, 'APPROVED')">Aprobar</button>
+                    <button type="button" class="button compact secondary" [disabled]="busy()" (click)="startObserve(doc)">Observar</button>
+                  }
+                </div>
+                @if (observing() === doc.id) {
+                  <div class="observe">
+                    <textarea rows="2" maxlength="500" placeholder="Observación" [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+                    <div class="panel-buttons">
+                      <button type="button" class="button compact secondary" (click)="observing.set(null)">Cancelar</button>
+                      <button type="button" class="button compact danger" [disabled]="busy() || !note().trim()" (click)="review(doc, 'OBSERVED')">Enviar observación</button>
+                    </div>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+          @if (actions().includes('upload_document')) {
+            <label class="link upload-extra">
+              <taji-icon [name]="uploadingFor() === 'extra' ? 'loader' : 'plus'" [size]="14" />Adjuntar documento adicional
+              <input type="file" class="sr-only" [accept]="accept()" [disabled]="busy()" (change)="upload($event, null)" />
+            </label>
+            <p class="hint">PDF o imagen, máximo {{ options().limits.max_file_mb }} MB. Los documentos son privados.</p>
+          }
+          @if (replacedDocs().length) {
+            <button type="button" class="link" (click)="showReplaced.set(!showReplaced())">
+              {{ showReplaced() ? 'Ocultar' : 'Ver' }} versiones reemplazadas ({{ replacedDocs().length }})</button>
+            @if (showReplaced()) {
+              <ul class="docs replaced">
+                @for (doc of replacedDocs(); track doc.id) {
+                  <li class="doc">
+                    <div class="doc-main"><strong>{{ doc.type }}</strong>
+                      <small>{{ doc.name }} · {{ date(doc.uploaded_at) }} · {{ doc.status_label }}{{ doc.review_note ? ' · “' + doc.review_note + '”' : '' }}</small></div>
+                    <button type="button" class="icon-button" (click)="download(doc)" [attr.aria-label]="'Descargar ' + doc.name"><taji-icon name="download" [size]="15" /></button>
+                  </li>
+                }
+              </ul>
+            }
+          }
+        </section>
+      }
+
+      @if (pet.observations.length) {
+        <section class="block">
+          <h3><taji-icon name="alert-triangle" [size]="16" />Observaciones y decisiones <span class="count">{{ pet.observations.length }}</span></h3>
+          <ul class="observations">
+            @for (o of pet.observations; track o.id) {
+              <li><header><strong>{{ o.action_label }}</strong><small>{{ o.actor?.name ?? 'Sistema' }} · {{ date(o.occurred_at, true) }}</small></header>
+                <p>{{ o.description }}</p></li>
+            }
+          </ul>
+        </section>
+      }
+
+      @if (!privateView() || options().permissions.manage) {
+        <section class="block">
+          <h3><taji-icon name="link" [size]="16" />Expedientes e incidencias vinculados <span class="count">{{ pet.links.length }}</span></h3>
+          @if (!pet.links.length) { <p class="hint">Sin vínculos.</p> }
+          <ul class="links">
+            @for (l of pet.links; track l.id) {
+              <li><span class="pill">{{ l.kind === 'INFRACTION' ? 'Infracción' : 'Incidencia' }}</span>
+                <div><strong>{{ l.code }} · {{ l.title }}</strong><small>{{ l.status_label }} · {{ l.linked_by?.name }} · {{ date(l.linked_at) }}{{ l.note ? ' · ' + l.note : '' }}</small></div></li>
+            }
+          </ul>
+        </section>
+      }
+
+      <section class="block">
+        <h3><taji-icon name="clock" [size]="16" />Historial</h3>
+        <ol class="timeline">
+          @for (h of pet.history; track h.id) {
+            <li><span class="t-dot"></span><div><strong>{{ h.action_label }}</strong>
+              <small>{{ h.actor?.name ?? 'Sistema' }} · {{ date(h.occurred_at, true) }}</small><p>{{ h.description }}</p></div></li>
+          }
+        </ol>
+      </section>
+    </div>
+  } @else {
+    <div class="sheet-body" aria-busy="true"><div class="skeleton tall"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+  }
+</aside>
+
+@if (editing() && detail(); as pet) {
+  <taji-cu43-pet-form [options]="options()" [pet]="pet" (closed)="editing.set(false)" (saved)="onEdited($event)" />
+}

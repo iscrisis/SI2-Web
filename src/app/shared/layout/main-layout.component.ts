@@ -547,6 +547,34 @@ export class MainLayoutComponent implements OnInit {
         },
       ],
     },
+    {
+      id: 'paquete9',
+      title: 'Convivencia y Control Residencial',
+      icon: 'home',
+      items: [
+        {
+          label: 'Vehículos y estacionamientos',
+          icon: 'car',
+          route: '/convivencia/vehiculos-estacionamiento',
+          permissions: ['manage_units', 'manage_residents', 'validate_visits', 'register_entry_exit', 'view_own_data'],
+          isAvailable: true,
+        },
+        {
+          label: 'Infracciones y descargos',
+          icon: 'file-text',
+          route: '/convivencia/infracciones',
+          permissions: ['manage_residents', 'manage_settings', 'capture_security_evidence', 'register_entry_exit', 'validate_visits', 'view_own_data'],
+          isAvailable: true,
+        },
+        {
+          label: 'Mascotas',
+          icon: 'paw',
+          route: '/convivencia/mascotas',
+          permissions: ['manage_residents', 'validate_visits', 'register_entry_exit', 'capture_security_evidence', 'view_own_data'],
+          isAvailable: true,
+        },
+      ],
+    },
   ];
 
   isExpanded(pkgId: string): boolean {

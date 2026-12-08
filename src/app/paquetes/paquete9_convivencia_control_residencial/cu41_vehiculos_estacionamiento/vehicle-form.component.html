@@ -1,0 +1,65 @@
+<div class="backdrop" (click)="closed.emit()"></div>
+<form class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="cu41-vehicle-title" (submit)="$event.preventDefault(); submit()">
+  <header>
+    <span class="dialog-icon"><taji-icon name="car" [size]="20" /></span>
+    <div><h2 id="cu41-vehicle-title">{{ vehicle() ? 'Editar vehículo ' + vehicle()!.plate : 'Registrar vehículo' }}</h2>
+      <p class="muted">El vehículo queda autorizado solo para las plazas asignadas a su unidad.</p></div>
+    <button type="button" class="icon-button small" (click)="closed.emit()" aria-label="Cerrar"><taji-icon name="x" [size]="16" /></button>
+  </header>
+
+  @if (error(); as message) { <p class="inline-error" role="alert"><taji-icon name="alert-triangle" [size]="15" />{{ message }}</p> }
+
+  <div class="form-grid">
+    <div class="field">
+      <label for="cu41-v-plate">Placa *</label>
+      <input id="cu41-v-plate" class="plate-input" maxlength="20" placeholder="1234-ABC" autocomplete="off"
+             [value]="form().plate" (input)="set('plate', $any($event.target).value)" [attr.aria-invalid]="!!fieldErrors()['plate']" />
+      @if (fieldErrors()['plate']; as e) { <small class="field-error">{{ e }}</small> }
+    </div>
+    <div class="field">
+      <label for="cu41-v-type">Tipo</label>
+      <select id="cu41-v-type" (change)="setType($any($event.target).value)">
+        @for (t of options().vehicle_types; track t.value) { <option [value]="t.value" [selected]="form().vehicle_type === t.value">{{ t.label }}</option> }
+      </select>
+    </div>
+    <div class="field">
+      <label for="cu41-v-resident">Residente *</label>
+      <select id="cu41-v-resident" (change)="setResident(+$any($event.target).value)" [attr.aria-invalid]="!!fieldErrors()['resident_id']">
+        <option value="0">Selecciona…</option>
+        @for (r of options().residents; track r.id) { <option [value]="r.id" [selected]="form().resident_id === r.id">{{ r.name }}</option> }
+      </select>
+      @if (fieldErrors()['resident_id']; as e) { <small class="field-error">{{ e }}</small> }
+    </div>
+    <div class="field">
+      <label for="cu41-v-unit">Unidad autorizada *</label>
+      <select id="cu41-v-unit" [disabled]="!form().resident_id" (change)="set('unit_id', +$any($event.target).value)"
+              [attr.aria-invalid]="!!fieldErrors()['unit_id']">
+        <option value="0">{{ form().resident_id && !units().length ? 'El residente no tiene unidades activas' : 'Selecciona…' }}</option>
+        @for (u of units(); track u.id) { <option [value]="u.id" [selected]="form().unit_id === u.id">{{ u.code }}</option> }
+      </select>
+      @if (fieldErrors()['unit_id']; as e) { <small class="field-error">{{ e }}</small> }
+    </div>
+    <div class="field">
+      <label for="cu41-v-brand">Marca</label>
+      <input id="cu41-v-brand" maxlength="40" placeholder="Toyota" [value]="form().brand" (input)="set('brand', $any($event.target).value)" />
+    </div>
+    <div class="field">
+      <label for="cu41-v-model">Modelo</label>
+      <input id="cu41-v-model" maxlength="40" placeholder="Corolla" [value]="form().model" (input)="set('model', $any($event.target).value)" />
+    </div>
+    <div class="field">
+      <label for="cu41-v-color">Color</label>
+      <input id="cu41-v-color" maxlength="30" placeholder="Gris" [value]="form().color" (input)="set('color', $any($event.target).value)" />
+    </div>
+    <div class="field">
+      <label for="cu41-v-desc">Observaciones</label>
+      <input id="cu41-v-desc" maxlength="120" placeholder="Rasgos visibles, adhesivos…" [value]="form().description" (input)="set('description', $any($event.target).value)" />
+    </div>
+  </div>
+
+  <footer>
+    <button type="button" class="button secondary" (click)="closed.emit()">Cancelar</button>
+    <button type="submit" class="button primary" [disabled]="saving() || !valid()">
+      <taji-icon [name]="saving() ? 'loader' : 'check'" [size]="15" />{{ vehicle() ? 'Guardar cambios' : 'Registrar' }}</button>
+  </footer>
+</form>

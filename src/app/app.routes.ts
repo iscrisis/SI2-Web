@@ -347,6 +347,30 @@ export const routes: Routes = [
         title: 'Investigación de eventos de seguridad | Taji',
       },
       {
+        // PK09 — Gestión de Convivencia y Control Residencial · CU41
+        path: 'convivencia/vehiculos-estacionamiento',
+        canActivate: [anyPermissionGuard(['manage_units', 'manage_residents', 'validate_visits', 'register_entry_exit', 'view_own_data'])],
+        loadComponent: () =>
+          import('./paquetes/paquete9_convivencia_control_residencial/cu41_vehiculos_estacionamiento').then((m) => m.ParkingPage),
+        title: 'Vehículos y estacionamientos | Taji',
+      },
+      {
+        // PK09 — Gestión de Convivencia y Control Residencial · CU42
+        path: 'convivencia/infracciones',
+        canActivate: [anyPermissionGuard(['manage_residents', 'manage_settings', 'capture_security_evidence', 'register_entry_exit', 'validate_visits', 'view_own_data'])],
+        loadComponent: () =>
+          import('./paquetes/paquete9_convivencia_control_residencial/cu42_infracciones_descargos').then((m) => m.InfractionsPage),
+        title: 'Infracciones y descargos | Taji',
+      },
+      {
+        // PK09 — Gestión de Convivencia y Control Residencial · CU43
+        path: 'convivencia/mascotas',
+        canActivate: [anyPermissionGuard(['manage_residents', 'validate_visits', 'register_entry_exit', 'capture_security_evidence', 'view_own_data'])],
+        loadComponent: () =>
+          import('./paquetes/paquete9_convivencia_control_residencial/cu43_mascotas').then((m) => m.PetsPage),
+        title: 'Mascotas | Taji',
+      },
+      {
         path: 'acceso-denegado',
         loadComponent: () =>
           import('./shared/pages/errors/system-error.page').then((m) => m.SystemErrorPage),

@@ -1,0 +1,46 @@
+<div class="backdrop" (click)="closed.emit()"></div>
+<section class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="req-title">
+  <header>
+    <span class="dialog-icon"><taji-icon name="file-text" [size]="20" /></span>
+    <div>
+      <h2 id="req-title">Requisitos documentales</h2>
+      <p class="muted">Solo se pedirán estos documentos según el reglamento del condominio. Sin requisitos, no se exige ninguno.</p>
+    </div>
+    <button type="button" class="icon-button small" (click)="closed.emit()" aria-label="Cerrar"><taji-icon name="x" [size]="16" /></button>
+  </header>
+
+  @if (items() === null) {
+    <div class="skeleton"></div>
+  } @else if (!items()!.length) {
+    <p class="muted empty">Aún no hay requisitos configurados.</p>
+  } @else {
+    <ul class="req-list">
+      @for (item of items(); track item.id) {
+        <li [class.off]="!item.is_active">
+          <div><strong>{{ item.name }}</strong><small>{{ item.species_label }}{{ item.description ? ' · ' + item.description : '' }}</small></div>
+          <button type="button" class="button secondary compact" [disabled]="busy()" (click)="toggle(item)">
+            {{ item.is_active ? 'Desactivar' : 'Activar' }}</button>
+        </li>
+      }
+    </ul>
+  }
+
+  <form class="req-form" (submit)="$event.preventDefault(); add()">
+    <div class="row">
+      <div class="field"><label for="req-name">Documento</label>
+        <input id="req-name" maxlength="120" placeholder="Carnet de vacunas" [value]="name()" (input)="name.set($any($event.target).value)" /></div>
+      <div class="field"><label for="req-species">Aplica a</label>
+        <select id="req-species" [value]="species()" (change)="species.set($any($event.target).value)">
+          <option value="">Todas las especies</option>
+          @for (s of options().species; track s.value) { <option [value]="s.value">{{ s.label }}</option> }
+        </select></div>
+    </div>
+    <div class="field"><label for="req-desc">Detalle <span class="optional">(opcional)</span></label>
+      <input id="req-desc" maxlength="300" placeholder="Ej.: antirrábica vigente" [value]="description()" (input)="description.set($any($event.target).value)" /></div>
+    @if (error(); as message) { <p class="inline-error" role="alert"><taji-icon name="alert-triangle" [size]="15" />{{ message }}</p> }
+    <footer>
+      <button type="button" class="button secondary" (click)="closed.emit()">Cerrar</button>
+      <button type="submit" class="button primary" [disabled]="busy() || !name().trim()"><taji-icon name="plus" [size]="15" />Agregar requisito</button>
+    </footer>
+  </form>
+</section>

@@ -1,0 +1,112 @@
+<main class="infractions" aria-labelledby="cu42-title">
+  <header class="page-header">
+    <div class="header-main">
+      <span class="eyebrow">Gestión de Convivencia y Control Residencial · CU42</span>
+      <h1 id="cu42-title">Infracciones y descargos</h1>
+      <p class="lead">Expedientes de posibles incumplimientos del reglamento: verificación, notificación, descargo del residente y
+        resolución fundamentada. Un reporte no es una infracción comprobada y no genera multas automáticas.</p>
+    </div>
+    @if (perms()?.report) {
+      <button type="button" class="button primary" (click)="formOpen.set(true)">
+        <taji-icon name="plus" [size]="16" /><span>Reportar infracción</span></button>
+    }
+  </header>
+
+  @if (notice(); as n) {
+    <div class="notice" [class.error]="n.type === 'error'" role="status">
+      <taji-icon [name]="n.type === 'error' ? 'alert-triangle' : 'check-circle'" [size]="17" />
+      <span>{{ n.text }}</span>
+      <button type="button" class="icon-button small" (click)="notice.set(null)" aria-label="Cerrar aviso"><taji-icon name="x" [size]="14" /></button>
+    </div>
+  }
+
+  @if (error(); as message) {
+    <div class="state error" role="alert"><taji-icon name="alert-triangle" [size]="22" /><p>{{ message }}</p>
+      <button type="button" class="button secondary" (click)="boot()">Reintentar</button></div>
+  } @else if (options(); as opts) {
+    <!-- Embudo de estados -->
+    <section class="pipeline" aria-label="Expedientes por estado">
+      <button type="button" class="stage all" [class.selected]="status() === ''" (click)="setStatus('')" [attr.aria-pressed]="status() === ''">
+        <span class="stage-icon"><taji-icon name="layers" [size]="17" /></span>
+        <strong>{{ total() }}</strong><span>Todos · {{ open() }} abiertos</span>
+      </button>
+      @for (s of opts.statuses; track s.value) {
+        <button type="button" class="stage" [class]="'stage cs-' + s.value" [class.selected]="status() === s.value"
+                (click)="setStatus(s.value)" [attr.aria-pressed]="status() === s.value">
+          <span class="stage-icon"><taji-icon [name]="statusIcon[s.value]" [size]="17" /></span>
+          <strong>{{ counts()[s.value] ?? 0 }}</strong><span>{{ s.label }}</span>
+        </button>
+      }
+    </section>
+
+    <section class="card inbox" aria-label="Bandeja de expedientes">
+      <div class="toolbar">
+        <div class="search">
+          <taji-icon name="search" [size]="15" />
+          <input type="search" placeholder="Buscar por código, motivo, unidad, residente o placa" aria-label="Buscar expedientes"
+                 [value]="search()" (input)="onSearch($any($event.target).value)" />
+        </div>
+        @if (opts.permissions.report && (opts.permissions.manage || opts.permissions.resolve)) {
+          <button type="button" class="toggle" [class.on]="mine()" (click)="toggleMine()" [attr.aria-pressed]="mine()">
+            <taji-icon name="user-check" [size]="14" />Mis reportes</button>
+        }
+      </div>
+
+      @if (cases() === null || (loading() && !cases()?.length)) {
+        <div class="list">@for (i of [1, 2, 3, 4]; track i) { <div class="skeleton row"></div> }</div>
+      } @else if (!cases()!.length) {
+        <div class="state">
+          <taji-icon name="shield-check" [size]="32" />
+          <p>{{ search() || status() ? 'No hay expedientes con esos filtros.' : opts.permissions.resident && !opts.permissions.report
+            ? 'No tienes expedientes notificados.' : 'Aún no hay expedientes registrados.' }}</p>
+          @if (opts.permissions.report && !search() && !status()) {
+            <button type="button" class="button primary" (click)="formOpen.set(true)"><taji-icon name="plus" [size]="15" />Reportar infracción</button>
+          }
+        </div>
+      } @else {
+        <ul class="list" [class.dim]="loading()">
+          @for (item of cases(); track item.id) {
+            <li>
+              <button type="button" class="case" [class]="'case cs-' + item.status" (click)="selectedId.set(item.id)"
+                      [attr.aria-label]="item.code + ', ' + item.reason + ', ' + item.status_label">
+                <span class="case-rail"></span>
+                <div class="case-main">
+                  <div class="case-top">
+                    <span class="code">{{ item.code }}</span>
+                    <span class="pill status" [class]="'pill status cs-' + item.status">
+                      <taji-icon [name]="statusIcon[item.status]" [size]="12" />{{ item.status_label }}</span>
+                    @if (item.outcome) { <span class="pill" [class.confirmed]="item.outcome === 'CONFIRMED'">{{ item.outcome_label }}</span> }
+                    @if (item.info_request) { <span class="pill warn"><taji-icon name="alert-triangle" [size]="12" />Información solicitada</span> }
+                    @if (overdue(item)) { <span class="pill warn"><taji-icon name="clock" [size]="12" />Plazo vencido</span> }
+                  </div>
+                  <strong class="case-title">{{ item.reason }}</strong>
+                  <span class="case-meta">
+                    <span><taji-icon name="home" [size]="13" />{{ item.unit.code }}</span>
+                    @if (item.resident) { <span><taji-icon name="user-check" [size]="13" />{{ item.resident.name }}</span> }
+                    @if (item.vehicle) { <span><taji-icon name="car" [size]="13" />{{ item.vehicle.plate }}</span> }
+                    <span><taji-icon name="calendar" [size]="13" />{{ date(item.occurred_at) }}</span>
+                  </span>
+                </div>
+                <div class="case-side">
+                  <span title="Evidencias"><taji-icon name="image" [size]="14" />{{ item.evidence_count ?? 0 }}</span>
+                  <span title="Descargos"><taji-icon name="file-text" [size]="14" />{{ item.defense_count ?? 0 }}</span>
+                  <taji-icon name="chevron-right" [size]="18" />
+                </div>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  } @else {
+    <div class="loading-shell" aria-busy="true" aria-label="Cargando"><div class="skeleton tall"></div><div class="skeleton"></div></div>
+  }
+</main>
+
+@if (formOpen() && options(); as opts) {
+  <taji-cu42-case-form [options]="opts" (closed)="formOpen.set(false)" (created)="onCreated($event)" />
+}
+
+@if (selectedId(); as id) {
+  <taji-cu42-case-detail [caseId]="id" [options]="options()!" (closed)="selectedId.set(null)" (changed)="onChanged($event)" />
+}

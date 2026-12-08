@@ -1,0 +1,139 @@
+<main class="pets" aria-labelledby="cu43-title">
+  <header class="page-header">
+    <div class="header-main">
+      <span class="eyebrow">Gestión de Convivencia y Control Residencial · CU43</span>
+      <h1 id="cu43-title">Mascotas</h1>
+      <p class="lead">Padrón de mascotas por unidad y responsable, con los documentos que exige el reglamento del condominio,
+        revisión administrativa, cambios y bajas con historial.</p>
+    </div>
+    <div class="header-actions">
+      @if (perms()?.manage) {
+        <button type="button" class="button secondary" (click)="requirementsOpen.set(true)">
+          <taji-icon name="file-text" [size]="16" /><span>Requisitos</span></button>
+      }
+      @if (canRegister()) {
+        <button type="button" class="button primary" (click)="formOpen.set(true)">
+          <taji-icon name="plus" [size]="16" /><span>Registrar mascota</span></button>
+      }
+    </div>
+  </header>
+
+  @if (notice(); as n) {
+    <div class="notice" [class.error]="n.type === 'error'" role="status">
+      <taji-icon [name]="n.type === 'error' ? 'alert-triangle' : 'check-circle'" [size]="17" />
+      <span>{{ n.text }}</span>
+      <button type="button" class="icon-button small" (click)="notice.set(null)" aria-label="Cerrar aviso"><taji-icon name="x" [size]="14" /></button>
+    </div>
+  }
+
+  @if (error(); as message) {
+    <div class="state error" role="alert"><taji-icon name="alert-triangle" [size]="22" /><p>{{ message }}</p>
+      <button type="button" class="button secondary" (click)="boot()">Reintentar</button></div>
+  } @else if (options(); as opts) {
+    @if (opts.permissions.security) {
+      <div class="banner info"><taji-icon name="shield" [size]="16" />
+        <span>Consulta operativa: identificación de mascotas activas por unidad. Los documentos son privados.</span></div>
+    }
+
+    <section class="kpis" aria-label="Mascotas por estado">
+      <button type="button" class="kpi all" [class.selected]="status() === ''" (click)="setStatus('')" [attr.aria-pressed]="status() === ''">
+        <span class="kpi-icon"><taji-icon name="paw" [size]="18" /></span>
+        <strong>{{ counts()?.active ?? '—' }}</strong><span>Activas</span>
+      </button>
+      @for (s of opts.statuses; track s.value) {
+        <button type="button" [class]="'kpi ps-' + s.value" [class.selected]="status() === s.value"
+                (click)="setStatus(s.value)" [attr.aria-pressed]="status() === s.value">
+          <span class="kpi-icon"><taji-icon [name]="statusIcon[s.value]" [size]="17" /></span>
+          <strong>{{ counts()?.by_status?.[s.value] ?? '—' }}</strong><span>{{ s.label }}</span>
+        </button>
+      }
+      <button type="button" class="kpi ps-INACTIVE" [class.selected]="status() === 'INACTIVE'"
+              (click)="setStatus('INACTIVE')" [attr.aria-pressed]="status() === 'INACTIVE'">
+        <span class="kpi-icon"><taji-icon name="ban" [size]="17" /></span>
+        <strong>{{ counts()?.inactive ?? '—' }}</strong><span>De baja</span>
+      </button>
+    </section>
+    @if (!opts.permissions.security && (counts()?.documents_pending ?? 0) > 0) {
+      <p class="docs-pending"><taji-icon name="file-text" [size]="14" />
+        {{ counts()!.documents_pending }} documento(s) pendiente(s) de revisión</p>
+    }
+
+    <section class="card registry" aria-label="Padrón de mascotas">
+      <div class="toolbar">
+        <div class="search">
+          <taji-icon name="search" [size]="15" />
+          <input type="search" placeholder="Buscar por nombre, raza, rasgos, unidad o responsable" aria-label="Buscar mascotas"
+                 [value]="search()" (input)="onSearch($any($event.target).value)" />
+        </div>
+        <select aria-label="Filtrar por especie" [value]="species()" (change)="setSpecies($any($event.target).value)">
+          <option value="">Todas las especies</option>
+          @for (s of opts.species; track s.value) { <option [value]="s.value">{{ s.label }}</option> }
+        </select>
+        @if (opts.units.length > 1) {
+          <select aria-label="Filtrar por unidad" [value]="unitId() ?? ''" (change)="setUnit($any($event.target).value)">
+            <option value="">Todas las unidades</option>
+            @for (u of opts.units; track u.id) { <option [value]="u.id">{{ u.code }}</option> }
+          </select>
+        }
+        @if (filtered()) {
+          <button type="button" class="button secondary compact" (click)="clearFilters()"><taji-icon name="x" [size]="14" />Limpiar</button>
+        }
+      </div>
+
+      @if (pets() === null || (loading() && !pets()?.length)) {
+        <div class="grid">@for (i of [1, 2, 3, 4, 5, 6]; track i) { <div class="skeleton tile"></div> }</div>
+      } @else if (!pets()!.length) {
+        <div class="state">
+          <taji-icon name="paw" [size]="34" />
+          <p>{{ filtered() ? 'No hay mascotas con esos filtros.' : opts.permissions.resident
+            ? 'Aún no registraste mascotas.' : 'El padrón está vacío.' }}</p>
+          @if (canRegister() && !filtered()) {
+            <button type="button" class="button primary" (click)="formOpen.set(true)"><taji-icon name="plus" [size]="15" />Registrar mascota</button>
+          }
+        </div>
+      } @else {
+        <ul class="grid" [class.dim]="loading()">
+          @for (pet of pets(); track pet.id) {
+            <li>
+              <button type="button" [class]="'tile ps-' + (pet.is_active ? pet.status : 'INACTIVE')" (click)="selectedId.set(pet.id)"
+                      [attr.aria-label]="pet.name + ', ' + pet.species_label + ', ' + (pet.is_active ? pet.status_label : 'de baja')">
+                <span class="avatar" aria-hidden="true">{{ emoji[pet.species] }}</span>
+                <div class="tile-main">
+                  <div class="tile-top">
+                    <strong>{{ pet.name }}</strong>
+                    @if (pet.is_active) {
+                      <span class="pill status"><taji-icon [name]="statusIcon[pet.status]" [size]="12" />{{ pet.status_label }}</span>
+                    } @else {
+                      <span class="pill status"><taji-icon name="ban" [size]="12" />De baja</span>
+                    }
+                  </div>
+                  <span class="breed">{{ pet.species_label }}{{ pet.breed ? ' · ' + pet.breed : '' }}</span>
+                  <span class="features">{{ pet.features }}</span>
+                  <span class="meta">
+                    <span><taji-icon name="home" [size]="13" />{{ pet.unit.code }}</span>
+                    <span><taji-icon name="user-check" [size]="13" />{{ pet.resident.name }}</span>
+                  </span>
+                </div>
+                <taji-icon class="chev" name="chevron-right" [size]="18" />
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  } @else {
+    <div class="loading-shell" aria-busy="true" aria-label="Cargando"><div class="skeleton tall"></div><div class="skeleton"></div></div>
+  }
+</main>
+
+@if (formOpen() && options(); as opts) {
+  <taji-cu43-pet-form [options]="opts" (closed)="formOpen.set(false)" (saved)="onCreated($event)" />
+}
+
+@if (requirementsOpen() && options(); as opts) {
+  <taji-cu43-requirements [options]="opts" (closed)="requirementsOpen.set(false)" (changed)="onRequirementsChanged()" />
+}
+
+@if (selectedId(); as id) {
+  <taji-cu43-pet-detail [petId]="id" [options]="options()!" (closed)="selectedId.set(null)" (changed)="onChanged($event)" />
+}

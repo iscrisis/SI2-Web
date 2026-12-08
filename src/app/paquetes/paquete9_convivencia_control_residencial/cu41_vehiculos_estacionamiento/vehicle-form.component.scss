@@ -1,0 +1,8 @@
+@use '../pk09';
+
+:host { display: contents; }
+.dialog-icon { display: grid; place-items: center; flex: none; width: 2.6rem; height: 2.6rem; border-radius: 0.8rem; background: var(--primary-soft); color: var(--primary-strong); }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem 1rem; }
+.field { display: grid; gap: 0.3rem; min-width: 0; }
+.field-error { color: var(--danger); font-size: 0.74rem; font-weight: 650; }
+@media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }

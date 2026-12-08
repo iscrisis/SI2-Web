@@ -1,0 +1,285 @@
+<main class="parking" aria-labelledby="cu41-title">
+  <header class="page-header">
+    <div class="header-main">
+      <span class="eyebrow">Gestión de Convivencia y Control Residencial · CU41</span>
+      <h1 id="cu41-title">Vehículos y estacionamientos</h1>
+      <p class="lead">Registro de vehículos de residentes, plazas privadas asignadas a unidades y control de ocupación.</p>
+    </div>
+    @if (perms(); as p) {
+      <div class="header-actions">
+        @if (p.manage_vehicles || p.resident) {
+          <button type="button" class="button secondary" (click)="editingVehicle.set('new')">
+            <taji-icon name="car" [size]="16" /><span>Registrar vehículo</span></button>
+        }
+        @if (p.manage_parking) {
+          <button type="button" class="button primary" (click)="openSpotForm()">
+            <taji-icon name="plus" [size]="16" /><span>Nueva plaza</span></button>
+        }
+      </div>
+    }
+  </header>
+
+  @if (notice(); as n) {
+    <div class="notice" [class.error]="n.type === 'error'" role="status">
+      <taji-icon [name]="n.type === 'error' ? 'alert-triangle' : 'check-circle'" [size]="17" />
+      <span>{{ n.text }}</span>
+      <button type="button" class="icon-button small" (click)="notice.set(null)" aria-label="Cerrar aviso"><taji-icon name="x" [size]="14" /></button>
+    </div>
+  }
+
+  @if (error(); as message) {
+    <div class="state error" role="alert">
+      <taji-icon name="alert-triangle" [size]="22" /><p>{{ message }}</p>
+      <button type="button" class="button secondary" (click)="boot()">Reintentar</button>
+    </div>
+  } @else if (options(); as opts) {
+    <!-- Panel general -->
+    <section class="overview" aria-label="Panel general">
+      <article class="card hero">
+        <div class="ring" [style.--rate]="occupancyRate()">
+          <strong>{{ occupancyRate() }}%</strong><span>ocupación</span>
+        </div>
+        <div class="hero-text">
+          <h2>{{ summary()?.spots?.total ?? 0 }} plazas</h2>
+          <p>{{ summary()?.vehicles?.active ?? 0 }} vehículos activos · {{ summary()?.vehicles?.parked ?? 0 }} estacionados</p>
+        </div>
+      </article>
+      @for (state of states; track state) {
+        <button type="button" class="card kpi" [class]="'card kpi st-' + state" [class.selected]="spotState() === state"
+                (click)="tab.set('spots'); filterState(state)" [attr.aria-pressed]="spotState() === state">
+          <span class="kpi-icon"><taji-icon [name]="stateMeta[state].icon" [size]="18" /></span>
+          <strong>{{ summary() ? (state === 'AVAILABLE' ? summary()!.spots.available : state === 'ASSIGNED' ? summary()!.spots.assigned_free
+            : state === 'OCCUPIED' ? summary()!.spots.occupied : summary()!.spots.inactive) : '—' }}</strong>
+          <span>{{ stateMeta[state].label }}</span>
+        </button>
+      }
+    </section>
+
+    <!-- Verificación de placa (seguridad y administración) -->
+    @if (opts.permissions.operate) {
+      <section class="card plate-check" aria-labelledby="cu41-plate-title">
+        <div class="plate-head">
+          <span class="plate-icon"><taji-icon name="shield-check" [size]="20" /></span>
+          <div><h2 id="cu41-plate-title">Verificar autorización</h2><p class="muted">Consulta si una placa tiene plaza asignada y dónde está estacionada.</p></div>
+        </div>
+        <form class="plate-form" (submit)="$event.preventDefault(); checkPlate()">
+          <label class="sr-only" for="cu41-plate">Placa</label>
+          <input id="cu41-plate" class="plate-input" placeholder="Ej. 1234-ABC" autocomplete="off" maxlength="20"
+                 [value]="plateQuery()" (input)="plateQuery.set($any($event.target).value)" />
+          <button type="submit" class="button primary" [disabled]="plateLoading() || !plateQuery().trim()">
+            <taji-icon [name]="plateLoading() ? 'loader' : 'search'" [size]="15" /><span>Verificar</span></button>
+        </form>
+        @if (plateResult(); as r) {
+          <div class="plate-result" [class.ok]="r.authorized" role="status">
+            <taji-icon [name]="r.authorized ? 'check-circle' : 'x-circle'" [size]="22" />
+            <div class="plate-result-main">
+              <strong><span class="plate-tag">{{ r.plate }}</span> {{ r.authorized ? 'Autorizado' : 'Sin autorización' }}</strong>
+              @if (r.vehicle; as v) {
+                <span>{{ v.vehicle_type_label }} {{ v.brand }} {{ v.model }} · {{ v.color || 'sin color' }} ·
+                  {{ v.resident?.name || 'sin residente' }} · Unidad {{ v.unit?.code || '—' }}</span>
+              }
+              @if (r.reason) { <span class="reason">{{ r.reason }}</span> }
+              @if (r.vehicle?.current_spot; as cur) { <span class="pill occupied">Estacionado en {{ cur.code }}</span> }
+            </div>
+            @if (r.spots.length) {
+              <div class="plate-spots">
+                @for (s of r.spots; track s.id) {
+                  <button type="button" class="chip" [class]="'chip st-' + s.state" (click)="selectedSpotId.set(s.id)">
+                    <taji-icon name="parking" [size]="13" />{{ s.code }} · {{ s.state_label }}</button>
+                }
+              </div>
+            }
+          </div>
+        }
+      </section>
+    }
+
+    <!-- Pestañas -->
+    <nav class="tabs" role="tablist" aria-label="Secciones de CU41">
+      <button type="button" role="tab" [class.active]="tab() === 'spots'" [attr.aria-selected]="tab() === 'spots'" (click)="selectTab('spots')">
+        <taji-icon name="layout-grid" [size]="15" />Plazas</button>
+      <button type="button" role="tab" [class.active]="tab() === 'vehicles'" [attr.aria-selected]="tab() === 'vehicles'" (click)="selectTab('vehicles')">
+        <taji-icon name="car" [size]="15" />Vehículos</button>
+      @if (opts.permissions.history) {
+        <button type="button" role="tab" [class.active]="tab() === 'history'" [attr.aria-selected]="tab() === 'history'" (click)="selectTab('history')">
+          <taji-icon name="clock" [size]="15" />Trazabilidad</button>
+      }
+    </nav>
+
+    @switch (tab()) {
+      @case ('spots') {
+        <section class="card panel" aria-label="Plazas de estacionamiento">
+          <div class="toolbar">
+            <div class="search">
+              <taji-icon name="search" [size]="15" />
+              <input type="search" placeholder="Buscar por código, ubicación, unidad o placa" aria-label="Buscar plazas"
+                     [value]="spotSearch()" (input)="debounce('spots', $any($event.target).value)" />
+            </div>
+            <div class="segmented" role="group" aria-label="Filtrar por estado">
+              <button type="button" [class.on]="spotState() === ''" (click)="filterState('')">Todas</button>
+              @for (state of states; track state) {
+                <button type="button" [class.on]="spotState() === state" (click)="filterState(state)">
+                  <i [class]="'dot st-' + state"></i>{{ stateMeta[state].label }}</button>
+              }
+            </div>
+          </div>
+
+          @if (spots() === null || (spotsLoading() && !spots()?.length)) {
+            <div class="grid">@for (i of [1, 2, 3, 4, 5, 6]; track i) { <div class="spot skeleton"></div> }</div>
+          } @else if (!spots()!.length) {
+            <div class="state">
+              <taji-icon name="parking" [size]="30" />
+              <p>{{ spotSearch() || spotState() ? 'No hay plazas con esos filtros.' : opts.permissions.resident ? 'Tus unidades aún no tienen plazas asignadas.' : 'Aún no hay plazas registradas.' }}</p>
+              @if (opts.permissions.manage_parking && !spotSearch() && !spotState()) {
+                <button type="button" class="button primary" (click)="openSpotForm()"><taji-icon name="plus" [size]="15" />Registrar la primera plaza</button>
+              }
+            </div>
+          } @else {
+            <div class="grid" [class.dim]="spotsLoading()">
+              @for (spot of spots(); track spot.id) {
+                <button type="button" class="spot" [class]="'spot st-' + spot.state" (click)="selectedSpotId.set(spot.id)"
+                        [attr.aria-label]="'Plaza ' + spot.code + ', ' + spot.state_label">
+                  <span class="spot-top"><b>{{ spot.code }}</b><span class="pill">{{ spot.state_label }}</span></span>
+                  <span class="spot-visual">
+                    @if (spot.occupancy) { <taji-icon name="car" [size]="34" /><span class="plate-tag">{{ spot.occupancy.vehicle.plate }}</span> }
+                    @else { <taji-icon name="parking" [size]="30" /> }
+                  </span>
+                  <span class="spot-meta">
+                    <span><taji-icon name="home" [size]="13" />{{ spot.assignment ? 'Unidad ' + spot.assignment.unit.code : 'Sin asignar' }}</span>
+                    @if (spot.location) { <span class="muted">{{ spot.location }}</span> }
+                  </span>
+                </button>
+              }
+            </div>
+          }
+        </section>
+      }
+
+      @case ('vehicles') {
+        <section class="card panel" aria-label="Vehículos registrados">
+          <div class="toolbar">
+            <div class="search">
+              <taji-icon name="search" [size]="15" />
+              <input type="search" placeholder="Buscar por placa, marca, color, residente o unidad" aria-label="Buscar vehículos"
+                     [value]="vehicleSearch()" (input)="debounce('vehicles', $any($event.target).value)" />
+            </div>
+            <select aria-label="Filtrar por unidad" (change)="vehicleUnit.set(+$any($event.target).value || null); loadVehicles()">
+              <option value="">Todas las unidades</option>
+              @for (unit of opts.units; track unit.id) { <option [value]="unit.id">{{ unit.code }}</option> }
+            </select>
+            <select aria-label="Filtrar por estado" (change)="vehicleState.set($any($event.target).value); loadVehicles()">
+              <option value="active">Activos</option><option value="inactive">Dados de baja</option><option value="all">Todos</option>
+            </select>
+          </div>
+
+          @if (vehicles() === null || (vehiclesLoading() && !vehicles()?.length)) {
+            <div class="rows">@for (i of [1, 2, 3]; track i) { <div class="row skeleton"></div> }</div>
+          } @else if (!vehicles()!.length) {
+            <div class="state">
+              <taji-icon name="car" [size]="30" />
+              <p>{{ vehicleSearch() || vehicleUnit() ? 'No hay vehículos con esos filtros.' : 'Aún no hay vehículos registrados.' }}</p>
+              @if ((opts.permissions.manage_vehicles || opts.permissions.resident) && !vehicleSearch()) {
+                <button type="button" class="button primary" (click)="editingVehicle.set('new')"><taji-icon name="plus" [size]="15" />Registrar vehículo</button>
+              }
+            </div>
+          } @else {
+            <ul class="rows" [class.dim]="vehiclesLoading()">
+              @for (v of vehicles(); track v.id) {
+                <li class="vehicle" [class.inactive]="!v.is_active">
+                  <span class="vehicle-icon" [style.--swatch]="v.color"><taji-icon name="car" [size]="20" /></span>
+                  <div class="vehicle-main">
+                    <strong><span class="plate-tag">{{ v.plate }}</span> {{ v.brand }} {{ v.model }}</strong>
+                    <span>{{ v.vehicle_type_label }}{{ v.color ? ' · ' + v.color : '' }} · {{ v.resident?.name || 'Sin residente' }}</span>
+                  </div>
+                  <div class="vehicle-unit"><small>Unidad</small><b>{{ v.unit?.code || '—' }}</b></div>
+                  <div class="vehicle-spots">
+                    @for (s of v.authorized_spots; track s.id) {
+                      <span class="chip" [class.st-OCCUPIED]="v.current_spot?.id === s.id">{{ s.code }}</span>
+                    } @empty { <span class="muted">Sin plazas</span> }
+                  </div>
+                  @if (!v.is_active) { <span class="pill">Dado de baja</span> }
+                  @else if (opts.permissions.manage_vehicles || opts.permissions.resident) {
+                    <div class="row-actions">
+                      <button type="button" class="icon-button" (click)="editingVehicle.set(v)" [attr.aria-label]="'Editar ' + v.plate"><taji-icon name="edit-2" [size]="15" /></button>
+                      <button type="button" class="icon-button danger" (click)="confirmDeactivate.set(v)" [attr.aria-label]="'Dar de baja ' + v.plate"><taji-icon name="trash-2" [size]="15" /></button>
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      }
+
+      @case ('history') {
+        <section class="card panel" aria-label="Trazabilidad de operaciones">
+          <div class="toolbar">
+            <div class="segmented" role="group" aria-label="Filtrar historial">
+              <button type="button" [class.on]="historyFilter() === ''" (click)="historyFilter.set(''); loadHistory()">Todo</button>
+              <button type="button" [class.on]="historyFilter() === 'parking_spot'" (click)="historyFilter.set('parking_spot'); loadHistory()">Plazas</button>
+              <button type="button" [class.on]="historyFilter() === 'parking_vehicle'" (click)="historyFilter.set('parking_vehicle'); loadHistory()">Vehículos</button>
+            </div>
+          </div>
+          @if (history() === null) {
+            <div class="rows">@for (i of [1, 2, 3]; track i) { <div class="row skeleton"></div> }</div>
+          } @else if (!history()!.length) {
+            <div class="state"><taji-icon name="clock" [size]="28" /><p>Sin operaciones registradas.</p></div>
+          } @else {
+            <ol class="timeline">
+              @for (e of history(); track e.id) {
+                <li>
+                  <span class="tl-icon"><taji-icon [name]="historyIcon(e.action)" [size]="14" /></span>
+                  <div><strong>{{ e.action_label }}</strong><p>{{ e.description }}</p>
+                    <small>{{ dateTime(e.occurred_at) }} · {{ e.actor?.name || 'Sistema' }}</small></div>
+                </li>
+              }
+            </ol>
+          }
+        </section>
+      }
+    }
+  } @else {
+    <div class="loading-shell" aria-busy="true" aria-label="Cargando">
+      <div class="skeleton tall"></div><div class="skeleton"></div>
+    </div>
+  }
+</main>
+
+@if (selectedSpotId(); as spotId) {
+  <taji-cu41-spot-drawer [spotId]="spotId" [options]="options()!" (closed)="selectedSpotId.set(null)"
+                         (changed)="onSpotChanged($event)" (failed)="flash('error', $event)" />
+}
+
+@if (editingVehicle(); as editing) {
+  <taji-cu41-vehicle-form [vehicle]="editing === 'new' ? null : editing" [options]="options()!"
+                          (closed)="editingVehicle.set(null)" (saved)="onVehicleSaved($event, editing === 'new')" />
+}
+
+@if (spotFormOpen()) {
+  <div class="backdrop" (click)="spotFormOpen.set(false)"></div>
+  <form class="dialog" role="dialog" aria-modal="true" aria-labelledby="cu41-spot-form" (submit)="$event.preventDefault(); saveSpot()">
+    <header><h2 id="cu41-spot-form">Nueva plaza</h2>
+      <button type="button" class="icon-button small" (click)="spotFormOpen.set(false)" aria-label="Cerrar"><taji-icon name="x" [size]="16" /></button></header>
+    <label for="cu41-spot-code">Código único *</label>
+    <input id="cu41-spot-code" maxlength="20" placeholder="Ej. S1-014" [value]="spotCode()" (input)="spotCode.set($any($event.target).value)" />
+    <label for="cu41-spot-location">Ubicación</label>
+    <input id="cu41-spot-location" maxlength="120" placeholder="Ej. Sótano 1, junto al ascensor" [value]="spotLocation()" (input)="spotLocation.set($any($event.target).value)" />
+    <footer>
+      <button type="button" class="button secondary" (click)="spotFormOpen.set(false)">Cancelar</button>
+      <button type="submit" class="button primary" [disabled]="savingSpot() || !spotCode().trim()">
+        <taji-icon [name]="savingSpot() ? 'loader' : 'check'" [size]="15" />Registrar</button>
+    </footer>
+  </form>
+}
+
+@if (confirmDeactivate(); as v) {
+  <div class="backdrop" (click)="confirmDeactivate.set(null)"></div>
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cu41-confirm">
+    <header><h2 id="cu41-confirm">Dar de baja {{ v.plate }}</h2></header>
+    <p class="muted">El vehículo dejará de estar autorizado para ocupar plazas. Su historial se conserva y la placa podrá registrarse nuevamente.</p>
+    <footer>
+      <button type="button" class="button secondary" (click)="confirmDeactivate.set(null)">Cancelar</button>
+      <button type="button" class="button danger" [disabled]="busy()" (click)="deactivate(v)"><taji-icon name="trash-2" [size]="15" />Dar de baja</button>
+    </footer>
+  </div>
+}
