@@ -5,8 +5,8 @@ abiertos. El dominio web debe apuntar al VPS antes de emitir el certificado.
 El backend debe estar instalado y responder en `/api/v1/health/`.
 
 ```bash
-git clone https://github.com/Gerstep360/Taji-Web.git
-cd Taji-Web
+git clone <URL_DE_TU_REPOSITORIO_WEB> SI2-Web
+cd SI2-Web
 sudo bash deploy/vps.sh install web.ejemplo.com correo@ejemplo.com https://api.ejemplo.com
 ```
 

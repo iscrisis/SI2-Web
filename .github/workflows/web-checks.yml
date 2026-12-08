@@ -1,7 +1,7 @@
 name: Web Sprint 1
 on:
   push:
-    branches: [main, Gerstep]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -47,7 +47,14 @@ jobs:
       - run: bash -n deploy/vps.sh && bash -n deploy/tests/vps_smoke.sh
       - name: Prepare the actual Sprint 1 backend
         run: |
-          git clone --depth 1 --branch main https://github.com/Gerstep360/Taji-Backend.git /tmp/taji-backend
+          if [[ -d "${GITHUB_WORKSPACE}/../SI2-Backend" ]]; then
+            cp -a "${GITHUB_WORKSPACE}/../SI2-Backend" /tmp/taji-backend
+          elif [[ -n "${BACKEND_REPO_URL:-}" ]]; then
+            git clone --depth 1 --branch main "${BACKEND_REPO_URL}" /tmp/taji-backend
+          else
+            echo "Define BACKEND_REPO_URL o ubica SI2-Backend junto al workspace." >&2
+            exit 1
+          fi
           python -m venv /tmp/taji-backend/.venv
           /tmp/taji-backend/.venv/bin/pip install -r /tmp/taji-backend/requirements.txt
           /tmp/taji-backend/.venv/bin/python scripts/e2e/prepare-backend.py --backend /tmp/taji-backend --serve > /tmp/taji-e2e.log 2>&1 &

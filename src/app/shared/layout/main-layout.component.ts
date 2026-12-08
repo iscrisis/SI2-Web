@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } 
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs/operators';
 
+import { AppConfigService } from '../../core/api/app-config.service';
 import { AuthService } from '../../core/auth/auth.service';
 import { IconComponent } from '../ui/icon.component';
 import { LogoComponent } from '../ui/logo.component';
@@ -129,7 +130,7 @@ interface PackageDropdown {
         </nav>
 
         <div class="aside-bottom">
-          <a href="https://github.com/Gerstep360/Taji-Movil/releases/download/v1.0/taji-v1.0.apk" target="_blank" rel="noopener noreferrer" class="apk-aside-link" title="Descargar APK para Android">
+          <a [href]="apkDownloadUrl" target="_blank" rel="noopener noreferrer" class="apk-aside-link" title="Descargar APK para Android">
             <taji-icon name="smartphone" [size]="16" />
             <span>App Móvil (APK v1.0)</span>
           </a>
@@ -198,9 +199,15 @@ interface PackageDropdown {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MainLayoutComponent implements OnInit {
+  private readonly appConfig = inject(AppConfigService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly notifService = inject(NotificationModalService);
+
+  get apkDownloadUrl(): string {
+    const baseUrl = this.appConfig.config().apiBaseUrl;
+    return baseUrl ? this.appConfig.endpoint('/download/apk/') : '/api/v1/download/apk/';
+  }
 
   readonly user = this.auth.user;
   readonly activeTenant = computed(() => this.user()?.active_tenant ?? null);

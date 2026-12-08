@@ -13,7 +13,7 @@
 
 # Taji Web
 
-Frontend Angular 22 para la API de [Taji Backend](https://github.com/Gerstep360/Taji-Backend).
+Frontend Angular 22 para la API del repositorio local `SI2-Backend`.
 Integra CU01–CU07, sesión con cookies HttpOnly, roles y permisos, navegación por
 cinco paquetes, formularios y manejo global de errores. Conserva la implementación
 CU02 de Noelia que ya estaba en `main`.
@@ -24,8 +24,8 @@ mantiene Angular y las pantallas existentes; no duplica la aplicación en React.
 ## Inicio rápido — Windows
 
 ```powershell
-git clone https://github.com/Gerstep360/Taji-Web.git Frontend
-cd Frontend
+git clone <URL_DE_TU_REPOSITORIO_WEB> SI2-Web
+cd SI2-Web
 .\instalar_requerimientos.ps1
 .\iniciar.ps1
 ```

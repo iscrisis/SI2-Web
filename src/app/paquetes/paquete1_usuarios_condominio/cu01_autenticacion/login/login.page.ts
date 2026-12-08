@@ -3,6 +3,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
 import { apiErrorMessage } from '../../../../core/api-error';
+import { AppConfigService } from '../../../../core/api/app-config.service';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { AuthShellComponent } from '../../../../shared/layout/auth-shell.component';
 import { AlertComponent } from '../../../../shared/ui/alert.component';
@@ -45,7 +46,7 @@ import { FieldComponent } from '../../../../shared/ui/field.component';
       </div>
 
       <div class="apk-download-box">
-        <a href="https://github.com/Gerstep360/Taji-Movil/releases/download/v1.0/taji-v1.0.apk" target="_blank" rel="noopener noreferrer" class="apk-download-btn" title="Descargar APK para Android">
+        <a [href]="apkDownloadUrl" target="_blank" rel="noopener noreferrer" class="apk-download-btn" title="Descargar APK para Android">
           <span class="apk-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
@@ -154,9 +155,15 @@ import { FieldComponent } from '../../../../shared/ui/field.component';
 })
 export class LoginPage {
   private readonly fb = inject(FormBuilder);
+  private readonly appConfig = inject(AppConfigService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly changeDetector = inject(ChangeDetectorRef);
+
+  get apkDownloadUrl(): string {
+    const baseUrl = this.appConfig.config().apiBaseUrl;
+    return baseUrl ? this.appConfig.endpoint('/download/apk/') : '/api/v1/download/apk/';
+  }
   readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', Validators.required],

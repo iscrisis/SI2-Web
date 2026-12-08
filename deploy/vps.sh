@@ -266,7 +266,11 @@ $(echo -e "$SSL_DIRECTIVES")    server_name $DOMAIN;
     }
 
     location /taji/downloads/ {
-        return 302 https://github.com/Gerstep360/Taji-Movil/releases/download/v1.0/taji-v1.0.apk;
+        proxy_pass http://127.0.0.1:8000/downloads/taji.apk;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
     location /taji/api/ {
@@ -415,7 +419,9 @@ run_action() {
             chmod 0600 "$CONFIG"
         fi
 
-        [[ -d $ROOT/repository.git ]] || (git clone --bare https://github.com/Gerstep360/Taji-Web.git "$ROOT/repository.git" >/dev/null 2>&1) &
+        SCRIPT_REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+        WEB_REPO="${REPO:-$(git -C "$SCRIPT_REPO_DIR" remote get-url origin 2>/dev/null || printf '%s' "$SCRIPT_REPO_DIR")}"
+        [[ -d $ROOT/repository.git ]] || (git clone --bare "$WEB_REPO" "$ROOT/repository.git" >/dev/null 2>&1) &
         animated_progress_bar $! "Clonando repositorio bare Git Frontend"
         
         systemctl enable --now nginx >/dev/null 2>&1
