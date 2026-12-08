@@ -1,4 +1,21 @@
 export const API_ENDPOINTS = {
+  // PK08 — Seguridad Inteligente y Gestión de Riesgos
+  securityIntelligence: {
+    livenessOptions: '/paquete8/cu38/options/',
+    livenessChallenges: '/paquete8/cu38/challenges/',
+    livenessVerify: (id: number) => `/paquete8/cu38/challenges/${id}/verify/`,
+    livenessReview: (id: number) => `/paquete8/cu38/challenges/${id}/review/`,
+    occupancy: '/paquete8/cu39/occupancy/',
+    occupancyCapacity: '/paquete8/cu39/occupancy/capacity/',
+    drills: '/paquete8/cu39/drills/',
+    drill: (id: number) => `/paquete8/cu39/drills/${id}/`,
+    confirmEntry: (drillId: number, entryId: number) => `/paquete8/cu39/drills/${drillId}/entries/${entryId}/confirm/`,
+    finishDrill: (drillId: number) => `/paquete8/cu39/drills/${drillId}/finish/`,
+    investigations: '/paquete8/cu40/investigations/',
+    investigationOptions: '/paquete8/cu40/investigations/options/',
+    investigationEvent: (source: string, id: string) =>
+      `/paquete8/cu40/investigations/events/${encodeURIComponent(source)}/${encodeURIComponent(id)}/`,
+  },
   assets: {
     root: '/assets/',
     detail: (id: number) => `/assets/${id}/`,

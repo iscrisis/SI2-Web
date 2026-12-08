@@ -1,0 +1,271 @@
+<main class="investigation" aria-labelledby="cu40-title">
+  <header class="page-header">
+    <div class="header-main">
+      <span class="eyebrow">Seguridad Inteligente y Gestión de Riesgos · CU40</span>
+      <h1 id="cu40-title">Investigación de eventos de seguridad</h1>
+      <p class="lead">
+        Reúne accesos, visitas, validaciones QR, incidencias, novedades, verificaciones faciales, auditoría y
+        cámara en una sola cronología, y señala patrones que conviene revisar.
+      </p>
+      @if (options(); as opts) {
+        <div class="header-badges">
+          <span class="badge"><taji-icon name="building" [size]="14" />{{ opts.condominium.name }}</span>
+          <span class="badge muted"><taji-icon name="clock" [size]="14" />{{ opts.condominium.timezone }}</span>
+        </div>
+      }
+    </div>
+  </header>
+
+  @if (optionsError(); as message) {
+    <div class="state error" role="alert">
+      <taji-icon name="alert-triangle" [size]="20" />
+      <p>{{ message }}</p>
+      <button type="button" class="button secondary" (click)="loadOptions()">Reintentar</button>
+    </div>
+  } @else if (options(); as opts) {
+    <!-- Filtros -->
+    <form class="card filters" (submit)="$event.preventDefault(); run()" aria-label="Filtros de la investigación">
+      <div class="field">
+        <label for="cu40-from">Desde</label>
+        <input id="cu40-from" type="date" [value]="filters().date_from" [max]="filters().date_to || null"
+               (change)="setFilter('date_from', $any($event.target).value)" />
+      </div>
+      <div class="field">
+        <label for="cu40-to">Hasta</label>
+        <input id="cu40-to" type="date" [value]="filters().date_to" [min]="filters().date_from || null"
+               (change)="setFilter('date_to', $any($event.target).value)" />
+      </div>
+      <div class="field grow">
+        <label for="cu40-person">Residente o persona</label>
+        <select id="cu40-person" (change)="setFilter('person', $any($event.target).value)">
+          <option value="" [selected]="!filters().person">Todas las personas</option>
+          @for (person of opts.people; track person.id) {
+            <option [value]="person.id" [selected]="filters().person === person.id">{{ person.name }} · {{ person.kind }}</option>
+          }
+        </select>
+      </div>
+      <div class="field">
+        <label for="cu40-unit">Unidad</label>
+        <select id="cu40-unit" (change)="setFilter('unit', $any($event.target).value)">
+          <option value="" [selected]="!filters().unit">Todas</option>
+          @for (unit of opts.units; track unit.id) {
+            <option [value]="unit.id" [selected]="filters().unit === unit.id">{{ unit.code }}</option>
+          }
+        </select>
+      </div>
+      <div class="filter-actions">
+        <button type="submit" class="button primary" [disabled]="loading()">
+          <taji-icon [name]="loading() ? 'loader' : 'search'" [size]="16" />
+          <span>{{ loading() ? 'Analizando…' : 'Investigar' }}</span>
+        </button>
+        <button type="button" class="button secondary" (click)="clear()" [disabled]="loading() || !hasActiveFilters()">
+          <taji-icon name="refresh-cw" [size]="15" /><span>Limpiar</span>
+        </button>
+      </div>
+      @if (filterError(); as message) {
+        <p class="filter-error" role="alert">{{ message }}</p>
+      }
+      <p class="filter-hint">Rango máximo: {{ opts.limits.max_range_days }} días · se analizan hasta
+        {{ opts.limits.events_per_source }} registros por fuente.</p>
+    </form>
+
+    @if (loading() && !result()) {
+      <div class="skeleton-grid" aria-label="Cargando investigación" aria-busy="true">
+        @for (item of [1, 2, 3, 4]; track item) { <div class="skeleton card"></div> }
+      </div>
+    } @else if (error(); as message) {
+      <div class="state error" role="alert">
+        <taji-icon name="alert-triangle" [size]="20" />
+        <p>{{ message }}</p>
+        <button type="button" class="button secondary" (click)="run()">Reintentar</button>
+      </div>
+    } @else if (result(); as data) {
+      <!-- Indicadores -->
+      @if (kpis(); as k) {
+        <section class="kpis" aria-label="Indicadores de la investigación" [class.dimmed]="loading()">
+          <article class="card kpi">
+            <span class="kpi-icon"><taji-icon name="layers" [size]="18" /></span>
+            <div><strong>{{ k.total }}</strong><span>Eventos encontrados</span></div>
+          </article>
+          <article class="card kpi" [class.warn]="k.negatives > 0">
+            <span class="kpi-icon"><taji-icon name="x-circle" [size]="18" /></span>
+            <div><strong>{{ k.negatives }}</strong><span>Rechazados o fallidos</span></div>
+          </article>
+          <article class="card kpi" [class.alert]="k.high > 0" [class.warn]="!k.high && k.findings > 0">
+            <span class="kpi-icon"><taji-icon name="alert-triangle" [size]="18" /></span>
+            <div><strong>{{ k.findings }}</strong><span>Patrones · {{ k.high }} alta · {{ k.medium }} media</span></div>
+          </article>
+          <article class="card kpi">
+            <span class="kpi-icon"><taji-icon name="git-branch" [size]="18" /></span>
+            <div><strong>{{ k.sources }}/{{ k.sourcesTotal }}</strong><span>Fuentes con datos</span></div>
+          </article>
+        </section>
+      }
+
+      <div class="layout">
+        <!-- Línea de tiempo -->
+        <section class="card timeline-panel" aria-labelledby="cu40-timeline-title">
+          <div class="panel-head">
+            <h2 id="cu40-timeline-title">Cronología</h2>
+            <span class="count">{{ visibleEvents().length }} de {{ data.events.length }}</span>
+          </div>
+
+          @if (data.events.length) {
+            <fieldset class="chips">
+              <legend class="sr-only">Mostrar u ocultar categorías</legend>
+              @for (category of categories; track category.key) {
+                @if (categoryCounts().get(category.key); as count) {
+                  <button type="button" class="chip" [class]="'chip cat-' + category.key" [class.off]="isHidden(category.key)"
+                          [attr.aria-pressed]="!isHidden(category.key)" (click)="toggleCategory(category.key)">
+                    <taji-icon [name]="category.icon" [size]="13" />{{ category.label }} <b>{{ count }}</b>
+                  </button>
+                }
+              }
+            </fieldset>
+
+            @for (day of timeline(); track day.key) {
+              <h3 class="day">{{ day.label }}</h3>
+              <ol class="events">
+                @for (event of day.events; track event.id) {
+                  <li [id]="domId(event.id)" class="event" [class]="'event cat-' + event.category"
+                      [class.highlight]="highlighted() === event.id">
+                    <span class="dot" aria-hidden="true"><taji-icon [name]="categoryMeta(event.category).icon" [size]="14" /></span>
+                    <button type="button" class="event-body" (click)="openDetail(event)"
+                            [attr.aria-label]="'Ver detalle: ' + event.title">
+                      <span class="event-top">
+                        <time [attr.datetime]="event.occurred_at">{{ time(event.occurred_at) }}</time>
+                        <span class="source">{{ event.source_label }}</span>
+                        <span class="result" [class]="'result r-' + event.result">{{ event.result_label }}</span>
+                      </span>
+                      <strong>{{ event.title }}</strong>
+                      <span class="desc">{{ event.description }}</span>
+                      @if (event.unit || event.person) {
+                        <span class="tags">
+                          @if (event.person) { <span><taji-icon name="users" [size]="12" />{{ event.person.name }}</span> }
+                          @if (event.unit) { <span><taji-icon name="home" [size]="12" />{{ event.unit.code }}</span> }
+                        </span>
+                      }
+                    </button>
+                  </li>
+                }
+              </ol>
+            } @empty {
+              <p class="empty-inline">Todas las categorías están ocultas.</p>
+            }
+          } @else {
+            <div class="state empty">
+              <taji-icon name="inbox" [size]="26" />
+              <p>No se encontraron eventos con estos filtros.</p>
+              <span>Amplía el rango de fechas o quita el filtro de persona o unidad.</span>
+            </div>
+          }
+        </section>
+
+        <aside class="side">
+          <!-- Hallazgos -->
+          <section class="card findings" aria-labelledby="cu40-findings-title">
+            <div class="panel-head">
+              <h2 id="cu40-findings-title">Patrones detectados</h2>
+              <span class="count">{{ data.findings.length }}</span>
+            </div>
+            @for (finding of data.findings; track finding.rule + finding.first_at) {
+              <article class="finding" [class]="'finding lv-' + finding.level">
+                <header>
+                  <span class="level"><taji-icon [name]="levelIcon(finding.level)" [size]="13" />{{ finding.level_label }}</span>
+                  <span class="events-count">{{ finding.event_count }} evento(s)</span>
+                </header>
+                <h3>{{ finding.title }}</h3>
+                <p>{{ finding.explanation }}</p>
+                <span class="period">{{ dateTime(finding.first_at) }} – {{ dateTime(finding.last_at) }}</span>
+                <details>
+                  <summary>Evidencias</summary>
+                  <ul>
+                    @for (item of finding.evidence; track item.event_id) {
+                      <li>
+                        <button type="button" class="link" (click)="focusEvidence(item.event_id)">
+                          {{ time(item.occurred_at) }} · {{ item.source_label }} · {{ item.title }} ({{ item.result_label }})
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                </details>
+              </article>
+            } @empty {
+              <div class="state empty small">
+                <taji-icon name="check-circle" [size]="22" />
+                <p>Ningún patrón superó los umbrales de revisión.</p>
+              </div>
+            }
+            <p class="disclaimer">Los patrones son indicadores para revisión humana, no pruebas de una infracción.</p>
+          </section>
+
+          <!-- Resumen -->
+          <section class="card summary" aria-labelledby="cu40-summary-title">
+            <h2 id="cu40-summary-title">Resumen de la investigación</h2>
+            <p class="summary-text">{{ data.summary.text }}</p>
+            @if (data.summary.by_result.length) {
+              <div class="results-row">
+                @for (row of data.summary.by_result; track row.result) {
+                  <span class="result" [class]="'result r-' + row.result">{{ row.label }}: {{ row.count }}</span>
+                }
+              </div>
+            }
+            <ul class="bars" aria-label="Eventos por fuente">
+              @for (row of data.summary.by_source; track row.source) {
+                <li>
+                  <span class="bar-label">{{ row.label }}@if (row.truncated) { <em> (parcial)</em> }</span>
+                  <span class="bar"><span [style.width.%]="barWidth(row.count)"></span></span>
+                  <b>{{ row.count }}</b>
+                </li>
+              }
+            </ul>
+            @if (data.summary.notes.length) {
+              <ul class="notes">
+                @for (note of data.summary.notes; track note) { <li><taji-icon name="filter" [size]="12" />{{ note }}</li> }
+              </ul>
+            }
+          </section>
+        </aside>
+      </div>
+    }
+  } @else {
+    <div class="skeleton-grid" aria-label="Cargando filtros" aria-busy="true">
+      @for (item of [1, 2]; track item) { <div class="skeleton card"></div> }
+    </div>
+  }
+
+  <!-- Detalle de evento (solo lectura) -->
+  @if (detail(); as state) {
+    <div class="backdrop" (click)="closeDetail()" aria-hidden="true"></div>
+    <section class="drawer" role="dialog" aria-modal="true" aria-labelledby="cu40-detail-title">
+      <header>
+        <div>
+          <span class="eyebrow">{{ state.event.source_label }} · solo lectura</span>
+          <h2 id="cu40-detail-title">{{ state.event.title }}</h2>
+        </div>
+        <button #closeButton type="button" class="icon-button" (click)="closeDetail()" aria-label="Cerrar detalle">
+          <taji-icon name="x" [size]="18" />
+        </button>
+      </header>
+      <dl class="detail-main">
+        <div><dt>Fecha</dt><dd>{{ dateTime(state.event.occurred_at) }}</dd></div>
+        <div><dt>Resultado</dt><dd><span class="result" [class]="'result r-' + state.event.result">{{ state.event.result_label }}</span></dd></div>
+        <div><dt>Registro original</dt><dd><code>{{ state.event.reference.model }} #{{ state.event.reference.id }}</code></dd></div>
+        @if (state.event.reference.public_code) { <div><dt>Código</dt><dd>{{ state.event.reference.public_code }}</dd></div> }
+      </dl>
+      <p class="detail-desc">{{ state.event.description }}</p>
+      @if (state.loading) {
+        <p class="muted"><taji-icon name="loader" [size]="14" /> Cargando registro original…</p>
+      } @else if (state.error) {
+        <p class="filter-error" role="alert">{{ state.error }}</p>
+      } @else if (state.data) {
+        <h3>Datos del registro</h3>
+        <dl class="fields">
+          @for (field of state.data.fields; track field.name) {
+            <div><dt>{{ field.label }}</dt><dd>{{ displayValue(field.value) }}</dd></div>
+          }
+        </dl>
+      }
+    </section>
+  }
+</main>

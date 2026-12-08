@@ -58,6 +58,17 @@
         </p>
       </div>
     </div>
+  } @else if (pendingConfirmation()) {
+    <!-- Stripe aceptó la tarjeta, pero el backend aún no confirmó el pago. -->
+    <div class="done" role="status" data-testid="payment-pending">
+      <div class="done-body">
+        <h5>Pago en verificación</h5>
+        <p>
+          Stripe recibió tu pago de <strong>{{ planName() }}</strong>. La suscripción se activará en
+          cuanto el servidor reciba la confirmación; puedes revisar su estado en el historial de pagos.
+        </p>
+      </div>
+    </div>
   } @else {
     <!-- ---------------------------------------------------------------- -->
     <!-- Resumen del cobro                                                 -->

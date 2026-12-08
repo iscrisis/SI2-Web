@@ -47,6 +47,8 @@ export class StripePaymentComponent implements OnInit, OnDestroy {
   readonly ready = signal(false);
   readonly busy = signal(false);
   readonly approved = signal(false);
+  /** Stripe aceptó la tarjeta pero el backend todavía no confirmó el pago. */
+  readonly pendingConfirmation = signal(false);
   readonly isSandbox = signal(true);
   readonly error = signal('');
   readonly status = signal('');
@@ -148,29 +150,12 @@ export class StripePaymentComponent implements OnInit, OnDestroy {
           .pipe(timeout(15000)),
       );
       if (this.destroyed) return;
-
-      this.approved.set(true);
-      this.status.set('¡Pago de suscripción simulado con éxito!');
-      this.paid.emit(payment);
+      this.acceptBackendPayment(payment);
     } catch (e: any) {
+      // Sin respaldo local: si el backend no confirmó el pago, no hay pago.
       if (!this.destroyed) {
-        // En caso de entorno offline o simulación previa en Onboarding
-        const mockPayment: SaaSPayment = {
-          id: this.paymentId || 0,
-          condominium_id: this.condominiumId() || 0,
-          plan_id: this.planId(),
-          plan_name: this.planName(),
-          amount: this.amount(),
-          currency: 'BOB',
-          provider: 'stripe',
-          status: 'APROBADO',
-          payment_intent_id: 'pi_sandbox_simulated_' + Date.now(),
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-        this.approved.set(true);
-        this.status.set('¡Pago de suscripción simulado con éxito!');
-        this.paid.emit(mockPayment);
+        this.status.set('');
+        this.error.set(paymentErrorMessage(e));
       }
     } finally {
       if (!this.destroyed) {
@@ -195,21 +180,17 @@ export class StripePaymentComponent implements OnInit, OnDestroy {
         this.error.set(result.error.message || 'No se pudo procesar la tarjeta.');
         return;
       }
-      this.status.set('Esperando confirmación segura...');
-      this.approved.set(true);
-      this.paid.emit({
-        id: this.paymentId || 0,
-        condominium_id: this.condominiumId() || 0,
-        plan_id: this.planId(),
-        plan_name: this.planName(),
-        amount: this.amount(),
-        currency: 'BOB',
-        provider: 'stripe',
-        status: 'APROBADO',
-        payment_intent_id: result.paymentIntent?.id || '',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
+      // Stripe aceptó la tarjeta, pero el pago solo cuenta cuando el backend
+      // lo confirma (webhook firmado). Se consulta el historial del backend.
+      this.status.set('Pago enviado. Esperando la confirmación de Stripe...');
+      const confirmed = await this.waitForBackendConfirmation();
+      if (this.destroyed) return;
+      if (confirmed) {
+        this.acceptBackendPayment(confirmed);
+      } else {
+        this.pendingConfirmation.set(true);
+        this.status.set('');
+      }
     } catch {
       if (!this.destroyed) {
         this.error.set('No se pudo procesar el pago con Stripe.');
@@ -221,6 +202,35 @@ export class StripePaymentComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Solo un pago APROBADO por el backend activa el estado de éxito. */
+  private acceptBackendPayment(payment: SaaSPayment): void {
+    if (payment?.status === 'APROBADO') {
+      this.approved.set(true);
+      this.pendingConfirmation.set(false);
+      this.status.set('');
+      this.paid.emit(payment);
+      return;
+    }
+    this.pendingConfirmation.set(true);
+    this.status.set('');
+  }
+
+  private async waitForBackendConfirmation(attempts = 5, delayMs = 2000): Promise<SaaSPayment | null> {
+    for (let attempt = 0; attempt < attempts && !this.destroyed; attempt += 1) {
+      try {
+        const payments = await firstValueFrom(this.saasService.getPayments().pipe(timeout(10000)));
+        const match = (payments || []).find((item) => item.id === this.paymentId);
+        if (match?.status === 'APROBADO') return match;
+      } catch {
+        // Se reintenta; un fallo de red no convierte el pago en aprobado.
+      }
+      await new Promise((resolve) => {
+        this.timer = setTimeout(resolve, delayMs);
+      });
+    }
+    return null;
+  }
+
   cancel(): void {
     this.canceled.emit();
   }
@@ -230,4 +240,12 @@ export class StripePaymentComponent implements OnInit, OnDestroy {
     clearTimeout(this.timer);
     this.element?.destroy();
   }
+}
+
+function paymentErrorMessage(error: any): string {
+  const status = error?.status;
+  const backendMessage = error?.error?.error?.message;
+  if (status === 401) return 'Inicia sesión como administrador del condominio para realizar el pago.';
+  if (status === 403) return backendMessage || 'No tienes permiso para pagar la suscripción de este condominio.';
+  return backendMessage || 'No se pudo confirmar el pago. No se realizó ningún cargo; intenta nuevamente.';
 }

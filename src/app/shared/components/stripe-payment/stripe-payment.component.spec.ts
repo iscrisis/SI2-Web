@@ -10,9 +10,9 @@ import { SaaSPayment, StripeIntentResponse } from '../../../core/saas/saas.model
  * Fija el contrato funcional del componente de pago.
  *
  * El rediseño visual no debe alterar la forma en que se paga: estas pruebas
- * comprueban que el componente sigue pidiendo el intent, que emite `paid` con
- * el pago del backend y que mantiene el respaldo de pago simulado cuando la red
- * falla, que es lo que permite hacer la demostración sin internet.
+ * comprueban que el componente sigue pidiendo el intent y que emite `paid`
+ * únicamente con un pago que el backend confirmó como APROBADO. Si el backend
+ * falla o deja el pago pendiente, nunca se muestra un pago exitoso.
  */
 describe('StripePaymentComponent (contrato funcional)', () => {
   let fixture: ComponentFixture<StripePaymentComponent>;
@@ -99,18 +99,46 @@ describe('StripePaymentComponent (contrato funcional)', () => {
     expect(component.approved()).toBe(true);
   });
 
-  it('confirma el pago simulado aunque el backend falle', async () => {
-    // Esta es la red de seguridad de la demostración: sin internet, el pago se
-    // registra en local para poder seguir enseñando el flujo.
+  it('no inventa un pago aprobado cuando el backend falla', async () => {
     confirmSandbox.mockReturnValue(throwError(() => new Error('sin red')));
     await fixture.whenStable();
     const paid = vi.fn();
     component.paid.subscribe(paid);
 
     await component.paySandbox();
+    fixture.detectChanges();
 
-    expect(paid).toHaveBeenCalledTimes(1);
-    expect(component.approved()).toBe(true);
+    expect(paid).not.toHaveBeenCalled();
+    expect(component.approved()).toBe(false);
+    expect(component.error()).toContain('No se pudo confirmar el pago');
+    expect((fixture.nativeElement as HTMLElement).textContent ?? '').not.toContain('Suscripción activada');
+  });
+
+  it('explica el rechazo cuando el backend exige sesión o permisos', async () => {
+    confirmSandbox.mockReturnValue(throwError(() => ({ status: 401 })));
+    await fixture.whenStable();
+
+    await component.paySandbox();
+
+    expect(component.approved()).toBe(false);
+    expect(component.error()).toContain('Inicia sesión');
+  });
+
+  it('un pago que el backend devuelve PENDIENTE no se muestra como exitoso', async () => {
+    confirmSandbox.mockReturnValue(of({ ...payment, status: 'PENDIENTE' }));
+    await fixture.whenStable();
+    const paid = vi.fn();
+    component.paid.subscribe(paid);
+
+    await component.paySandbox();
+    fixture.detectChanges();
+
+    expect(paid).not.toHaveBeenCalled();
+    expect(component.approved()).toBe(false);
+    expect(component.pendingConfirmation()).toBe(true);
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Pago en verificación');
+    expect(text).not.toContain('Suscripción activada');
   });
 
   it('emite canceled sin tocar nada más', async () => {

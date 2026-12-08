@@ -1,0 +1,174 @@
+<main class="liveness" aria-labelledby="cu38-title">
+  <header class="page-header">
+    <div class="header-main">
+      <span class="eyebrow">Seguridad Inteligente y Gestión de Riesgos · CU38</span>
+      <h1 id="cu38-title">Prueba de vida y verificación facial</h1>
+      <p class="lead">Desafío aleatorio de giros de cabeza validado en el servidor, seguido de la verificación de identidad
+        del reconocimiento facial (CU17).</p>
+    </div>
+    @if (options(); as opts) {
+      <span class="engine" [class.off]="!opts.engine.available">
+        <taji-icon [name]="opts.engine.available ? 'check-circle' : 'alert-triangle'" [size]="14" />
+        {{ opts.engine.available ? 'Motor InsightFace disponible' : 'Motor InsightFace no disponible' }}
+      </span>
+    }
+  </header>
+
+  @if (options(); as opts) {
+    <p class="notice-basic" role="note"><taji-icon name="shield" [size]="15" />{{ opts.notice }}</p>
+  }
+
+  @if (optionsError(); as message) {
+    <div class="state error" role="alert"><taji-icon name="alert-triangle" [size]="20" /><p>{{ message }}</p>
+      <button type="button" class="button secondary" (click)="loadOptions()">Reintentar</button></div>
+  } @else if (options(); as opts) {
+    @if (!opts.engine.available) {
+      <div class="alert fail" role="alert">
+        <taji-icon name="alert-triangle" [size]="18" />
+        <span>El modelo InsightFace no está disponible en el servidor; la verificación no puede realizarse.</span>
+      </div>
+    }
+
+    <div class="layout">
+      <!-- Cámara y desafío -->
+      <section class="card stage" aria-label="Cámara y desafío">
+        <div class="controls">
+          <div class="field">
+            <label for="cu38-resident">Residente a verificar</label>
+            <select id="cu38-resident" [disabled]="phase() === 'capturing' || phase() === 'analyzing'"
+                    (change)="residentId.set($any($event.target).value ? +$any($event.target).value : null)">
+              <option value="" [selected]="!residentId()">Selecciona un residente…</option>
+              @for (resident of opts.residents; track resident.id) {
+                <option [value]="resident.id" [selected]="residentId() === resident.id">{{ resident.name }}</option>
+              }
+            </select>
+            @if (!opts.residents.length) {
+              <small class="muted">No hay residentes con referencia biométrica activa. Enrólalos en Verificación facial (CU17).</small>
+            }
+          </div>
+          @if (!cameraOn()) {
+            <button type="button" class="button secondary" (click)="startCamera()"><taji-icon name="eye" [size]="15" /><span>Activar cámara</span></button>
+          } @else {
+            <button type="button" class="button secondary" (click)="stopCamera()" [disabled]="phase() === 'capturing'">
+              <taji-icon name="x" [size]="15" /><span>Apagar cámara</span></button>
+          }
+        </div>
+
+        <div class="viewport" [class.live]="phase() === 'capturing'">
+          <video #video autoplay muted playsinline aria-label="Vista previa de la cámara"></video>
+          @if (!cameraOn()) {
+            <div class="viewport-empty"><taji-icon name="scan-face" [size]="40" /><p>Activa la cámara para comenzar</p></div>
+          }
+          <div class="oval" aria-hidden="true"></div>
+          @if (phase() === 'capturing' && currentStep(); as step) {
+            <div class="instruction" [class]="'instruction dir-' + step" role="status" aria-live="assertive">
+              <span class="instruction-icon"><taji-icon [name]="stepMeta[step].icon" [size]="30" /></span>
+              <strong>{{ stepMeta[step].title }}</strong>
+              <span>{{ stepMeta[step].hint }}</span>
+            </div>
+          }
+          @if (phase() === 'analyzing') {
+            <div class="instruction analyzing" role="status"><taji-icon name="loader" [size]="28" /><strong>Analizando en el servidor…</strong></div>
+          }
+        </div>
+
+        @if (challenge(); as current) {
+          <ol class="steps" aria-label="Avance del desafío">
+            @for (step of current.sequence; track $index) {
+              <li [class]="'step ' + stepState($index)">
+                <span class="step-dot"><taji-icon [name]="stepState($index) === 'done' ? 'check' : stepMeta[step].icon" [size]="14" /></span>
+                {{ stepMeta[step].title }}
+              </li>
+            }
+          </ol>
+          @if (phase() === 'capturing' || phase() === 'analyzing') {
+            <div class="frames" aria-label="Capturas tomadas">
+              <span class="bar"><span [style.width.%]="(framesCaptured() * 100) / totalFrames()"></span></span>
+              <small>{{ framesCaptured() }} / {{ totalFrames() }} capturas</small>
+            </div>
+          }
+        }
+
+        @if (cameraError(); as message) { <p class="error-text" role="alert">{{ message }}</p> }
+        @if (error(); as message) { <p class="error-text" role="alert">{{ message }}</p> }
+
+        <div class="actions">
+          @if (phase() === 'result') {
+            <button type="button" class="button primary" (click)="reset(); run()" [disabled]="!canStart()">
+              <taji-icon name="refresh-cw" [size]="15" /><span>Repetir con un nuevo desafío</span></button>
+          } @else {
+            <button type="button" class="button primary" (click)="run()" [disabled]="!canStart()">
+              <taji-icon [name]="phase() === 'idle' ? 'scan-face' : 'loader'" [size]="16" />
+              <span>{{ phase() === 'idle' ? 'Iniciar verificación' : 'Verificando…' }}</span></button>
+          }
+        </div>
+      </section>
+
+      <!-- Resultado e historial -->
+      <aside class="side">
+        <section class="card result" aria-labelledby="cu38-result-title" aria-live="polite">
+          <h2 id="cu38-result-title">Resultado</h2>
+          @if (outcome(); as o) {
+            <div class="outcome" [class]="'outcome ' + o.tone">
+              <taji-icon [name]="o.icon" [size]="26" />
+              <div><strong>{{ o.title }}</strong>@if (o.detail) { <p>{{ o.detail }}</p> }</div>
+            </div>
+            @if (challenge(); as c) {
+              <dl class="facts">
+                <div><dt>Residente</dt><dd>{{ c.resident.name }}</dd></div>
+                <div><dt>Prueba de vida</dt><dd>{{ c.status_label }}</dd></div>
+                @if (c.identity; as id) {
+                  <div><dt>Identidad</dt><dd>{{ id.result_label }} · similitud {{ percent(id.similarity) }} (umbral {{ percent(id.threshold) }})</dd></div>
+                }
+                <div><dt>Capturas analizadas</dt><dd>{{ c.frame_count }}</dd></div>
+              </dl>
+              @if (c.identity?.requires_operator) {
+                <div class="review">
+                  <span>Decisión del operador</span>
+                  <button type="button" class="button primary" (click)="review(true)" [disabled]="reviewing()">
+                    <taji-icon name="user-check" [size]="15" /><span>Confirmar identidad</span></button>
+                  <button type="button" class="button danger" (click)="review(false)" [disabled]="reviewing()">
+                    <taji-icon name="x-circle" [size]="15" /><span>Rechazar</span></button>
+                </div>
+              }
+            }
+          } @else {
+            <div class="state small">
+              <taji-icon name="scan-face" [size]="24" />
+              <p>Selecciona un residente, activa la cámara e inicia la verificación.</p>
+              <span>Se pedirán 3 posiciones en orden aleatorio; el servidor comprueba el orden y que sea el mismo rostro.</span>
+            </div>
+          }
+        </section>
+
+        <section class="card history" aria-labelledby="cu38-history-title">
+          <div class="panel-head">
+            <h2 id="cu38-history-title">Historial de intentos</h2>
+            <span class="count">{{ seesAll() ? 'Todos' : 'Mis intentos' }}</span>
+          </div>
+          @if (history().length) {
+            <ul>
+              @for (item of history(); track item.id) {
+                <li class="attempt">
+                  <span class="badge" [class]="'badge s-' + item.status">{{ item.status_label }}</span>
+                  <div class="attempt-main">
+                    <strong>{{ item.resident.name }}</strong>
+                    <span>{{ dateTime(item.created_at) }} · {{ item.operator.name }}</span>
+                    @if (item.reason_message) { <span class="reason">{{ item.reason_message }}</span> }
+                  </div>
+                  @if (item.identity; as id) {
+                    <span class="identity" [class]="'identity i-' + id.result">{{ id.result_label }}</span>
+                  }
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted">Aún no hay intentos registrados.</p>
+          }
+        </section>
+      </aside>
+    </div>
+  } @else {
+    <div class="skeleton" aria-busy="true" aria-label="Cargando"></div>
+  }
+</main>

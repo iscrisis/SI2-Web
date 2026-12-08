@@ -519,6 +519,34 @@ export class MainLayoutComponent implements OnInit {
         isAvailable: true,
       }],
     },
+    {
+      id: 'paquete8',
+      title: 'Seguridad Inteligente',
+      icon: 'shield-check',
+      items: [
+        {
+          label: 'Prueba de vida',
+          icon: 'scan-face',
+          route: '/seguridad-inteligente/prueba-vida',
+          permissions: ['manage_settings', 'validate_visits', 'register_entry_exit'],
+          isAvailable: true,
+        },
+        {
+          label: 'Aforo y evacuación',
+          icon: 'users',
+          route: '/seguridad-inteligente/aforo-evacuacion',
+          permissions: ['manage_settings', 'manage_visits', 'validate_visits', 'register_entry_exit'],
+          isAvailable: true,
+        },
+        {
+          label: 'Investigación de eventos',
+          icon: 'search',
+          route: '/seguridad-inteligente/investigacion',
+          permissions: ['manage_settings', 'manage_visits', 'validate_visits', 'register_entry_exit'],
+          isAvailable: true,
+        },
+      ],
+    },
   ];
 
   isExpanded(pkgId: string): boolean {

@@ -4,10 +4,9 @@ import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterModule } from '@angular/router';
 
 import { SaasService } from '../../core/saas/saas.service';
-import { SaaSPayment, SubscriptionPlan } from '../../core/saas/saas.models';
+import { SaaSCondominiumRegisterResponse, SubscriptionPlan } from '../../core/saas/saas.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { LogoComponent } from '../../shared/ui/logo.component';
-import { StripePaymentComponent } from '../../shared/components/stripe-payment/stripe-payment.component';
 
 const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
   {
@@ -85,7 +84,7 @@ const DEFAULT_SUBSCRIPTION_PLANS: SubscriptionPlan[] = [
 @Component({
   selector: 'app-welcome',
   standalone: true,
-  imports: [CommonModule, RouterModule, ReactiveFormsModule, LogoComponent, StripePaymentComponent],
+  imports: [CommonModule, RouterModule, ReactiveFormsModule, LogoComponent],
   templateUrl: './welcome.page.html',
   styleUrl: './welcome.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -111,7 +110,6 @@ export class WelcomePage implements OnInit {
   readonly onboardingSaving = signal(false);
   readonly onboardingError = signal('');
   readonly onboardingSuccess = signal('');
-  readonly stripePaymentCompleted = signal<SaaSPayment | null>(null);
 
   readonly onboardingForm: FormGroup = this.fb.group({
     condominium_name: ['', [Validators.required, Validators.minLength(3)]],
@@ -123,8 +121,9 @@ export class WelcomePage implements OnInit {
     admin_document: [''],
     admin_email: ['', [Validators.required, Validators.email]],
     admin_phone: [''],
-    admin_password: ['', [Validators.required, Validators.minLength(8)]],
-    admin_password_confirm: ['', [Validators.required, Validators.minLength(8)]],
+    // Mismo mínimo que AUTH_PASSWORD_VALIDATORS del backend (10 caracteres).
+    admin_password: ['', [Validators.required, Validators.minLength(10)]],
+    admin_password_confirm: ['', [Validators.required, Validators.minLength(10)]],
     payment_method: ['TRIAL', Validators.required],
   });
 
@@ -218,7 +217,6 @@ export class WelcomePage implements OnInit {
       payment_method: method,
       estimated_units: defaultPlan ? defaultPlan.max_units : 40,
     });
-    this.stripePaymentCompleted.set(null);
     this.onboardingStep.set(1);
     this.onboardingError.set('');
     this.onboardingSuccess.set('');
@@ -254,8 +252,8 @@ export class WelcomePage implements OnInit {
         this.onboardingError.set('Ingresa un correo electrónico válido para la cuenta de Administrador.');
         return;
       }
-      if (!pass || pass.length < 8) {
-        this.onboardingError.set('La contraseña debe tener al menos 8 caracteres.');
+      if (!pass || pass.length < 10) {
+        this.onboardingError.set('La contraseña debe tener al menos 10 caracteres.');
         return;
       }
       if (pass !== passConfirm) {
@@ -268,11 +266,6 @@ export class WelcomePage implements OnInit {
 
   choosePlanForOnboarding(plan: SubscriptionPlan): void {
     this.selectedPlan.set(plan);
-  }
-
-  onStripePaymentCompleted(payment: SaaSPayment): void {
-    this.stripePaymentCompleted.set(payment);
-    this.submitOnboarding();
   }
 
   submitOnboarding(): void {
@@ -294,7 +287,6 @@ export class WelcomePage implements OnInit {
     this.onboardingError.set('');
 
     const plan = this.selectedPlan();
-    const payment = this.stripePaymentCompleted();
 
     const payload = {
       condominium_name: formVal.condominium_name.trim(),
@@ -308,28 +300,30 @@ export class WelcomePage implements OnInit {
       admin_phone: formVal.admin_phone?.trim() || '',
       admin_password: formVal.admin_password,
       plan_code: plan ? plan.code : 'profesional',
+      // Nunca se envía un pago "confirmado" desde el navegador: el backend crea
+      // el cobro como PENDIENTE y solo activa el plan cuando lo confirma.
       payment_method: formVal.payment_method as 'TRIAL' | 'STRIPE',
-      payment_id: payment && payment.id > 0 ? payment.id : null,
     };
 
     this.saasService.registerCondominium(payload).subscribe({
       next: async (res) => {
         this.onboardingSaving.set(false);
-        this.onboardingSuccess.set(
-          '¡Condominio activado exitosamente! Tu cuenta de Administrador está lista. Redirigiendo a tu panel...'
-        );
+        const paymentPending = onboardingPaymentPending(res);
+        this.onboardingSuccess.set(onboardingSuccessMessage(res));
 
         // Restore auth session with newly generated credentials
         await this.authService.restoreSession();
 
         setTimeout(() => {
           this.closeOnboarding();
-          void this.router.navigate(['/inicio']);
+          // Con el pago pendiente, el administrador va directo a completarlo.
+          void this.router.navigate([paymentPending ? '/mi-condominio' : '/inicio']);
         }, 1200);
       },
       error: (err: any) => {
         this.onboardingSaving.set(false);
         const detail =
+          firstFieldError(err?.error?.error?.fields) ||
           err?.error?.admin_email?.[0] ||
           err?.error?.condominium_name?.[0] ||
           err?.error?.condominium_code?.[0] ||
@@ -347,4 +341,33 @@ export class WelcomePage implements OnInit {
       element.scrollIntoView({ behavior: 'smooth' });
     }
   }
+}
+
+
+/**
+ * El backend informa si el cobro quedó pendiente. Una suscripción solo se
+ * presenta como pagada cuando el backend la devuelve ACTIVE.
+ */
+export function onboardingPaymentPending(res: SaaSCondominiumRegisterResponse): boolean {
+  return res?.subscription?.payment_pending === true;
+}
+
+export function onboardingSuccessMessage(res: SaaSCondominiumRegisterResponse): string {
+  if (onboardingPaymentPending(res)) {
+    const days = res.subscription?.days_left ?? 14;
+    return `Condominio creado. El pago de ${res.subscription?.plan_name ?? 'tu plan'} está pendiente de confirmación: ` +
+      `complétalo en Mi condominio. Mientras tanto tienes ${days} días de prueba.`;
+  }
+  if (res?.subscription?.status === 'ACTIVE') {
+    return '¡Condominio activado y suscripción confirmada! Redirigiendo a tu panel...';
+  }
+  return '¡Condominio creado con período de prueba! Tu cuenta de Administrador está lista. Redirigiendo a tu panel...';
+}
+
+function firstFieldError(fields: Record<string, string[]> | undefined): string {
+  if (!fields) return '';
+  for (const messages of Object.values(fields)) {
+    if (Array.isArray(messages) && messages.length) return messages[0];
+  }
+  return '';
 }

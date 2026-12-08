@@ -9,6 +9,7 @@ import {
 import { finalize } from 'rxjs';
 
 import { apiErrorMessage, apiFieldErrors } from '../../../core/api-error';
+import { AuthService } from '../../../core/auth/auth.service';
 import { RolesApi } from './cu2.api';
 import { PendingResident, RoleDetail, RolePermission } from './cu2.models';
 
@@ -96,19 +97,29 @@ type ActiveTab = 'roles' | 'residents';
                     <h3>{{ selectedRole()!.name }}</h3>
                     <p>{{ selectedRole()!.description }}</p>
                   </div>
-                  <button
-                    class="primary-action"
-                    type="button"
-                    [disabled]="saving() || !isDirty()"
-                    (click)="saveChanges()"
-                  >
-                    @if (saving()) {
-                      Guardando…
-                    } @else {
-                      Guardar cambios
-                    }
-                  </button>
+                  @if (canEditTemplates()) {
+                    <button
+                      class="primary-action"
+                      type="button"
+                      [disabled]="saving() || !isDirty()"
+                      (click)="saveChanges()"
+                    >
+                      @if (saving()) {
+                        Guardando…
+                      } @else {
+                        Guardar cambios
+                      }
+                    </button>
+                  }
                 </div>
+
+                @if (!canEditTemplates()) {
+                  <div class="notice" role="note" data-testid="roles-read-only">
+                    <span aria-hidden="true">ⓘ</span>
+                    Los roles son plantillas compartidas por todos los condominios. Puedes consultar sus
+                    permisos; solo el administrador de la plataforma puede modificarlos.
+                  </div>
+                }
 
                 @if (saveSuccess()) {
                   <div class="notice success" role="status">
@@ -134,11 +145,11 @@ type ActiveTab = 'roles' | 'residents';
                       <ul class="permission-list">
                         @for (perm of group.permissions; track perm.code) {
                           <li class="permission-item" [class.forbidden]="isForbidden(perm.code)">
-                            <label [class.disabled-label]="isForbidden(perm.code) || isMandatory(perm.code)">
+                            <label [class.disabled-label]="!canEditTemplates() || isForbidden(perm.code) || isMandatory(perm.code)">
                               <input
                                 type="checkbox"
                                 [checked]="isChecked(perm.code)"
-                                [disabled]="isForbidden(perm.code) || isMandatory(perm.code)"
+                                [disabled]="!canEditTemplates() || isForbidden(perm.code) || isMandatory(perm.code)"
                                 (change)="togglePermission(perm.code, $event)"
                               />
                               <div class="perm-info">
@@ -246,6 +257,14 @@ type ActiveTab = 'roles' | 'residents';
 })
 export class Cu2Page implements OnInit {
   private readonly api = inject(RolesApi);
+  private readonly auth = inject(AuthService);
+
+  /**
+   * Los roles son plantillas globales: el backend solo acepta cambios del
+   * administrador de la plataforma (superusuario). Un administrador de
+   * condominio los consulta en modo lectura.
+   */
+  readonly canEditTemplates = computed(() => this.auth.user()?.is_superuser === true);
 
   // ── Roles tab ────────────────────────────────────────────────────────────
   readonly roles = signal<RoleDetail[]>([]);
@@ -383,6 +402,7 @@ export class Cu2Page implements OnInit {
   }
 
   togglePermission(code: string, event: Event): void {
+    if (!this.canEditTemplates()) return;
     const checked = (event.target as HTMLInputElement).checked;
     const current = new Set(this.pendingCodes());
     if (checked) {
@@ -395,7 +415,7 @@ export class Cu2Page implements OnInit {
 
   saveChanges(): void {
     const role = this.selectedRole();
-    if (!role) return;
+    if (!role || !this.canEditTemplates()) return;
     this.saving.set(true);
     this.saveError.set(null);
     this.saveSuccess.set(false);

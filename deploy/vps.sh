@@ -99,7 +99,8 @@ fail() {
 validate() {
   [[ $DOMAIN =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ || $DOMAIN =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Dominio o IP invalida.'
   [[ $EMAIL =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+$ ]] || fail 'Email invalido.'
-  [[ $BACKEND_ORIGIN =~ ^https?://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$ || $BACKEND_ORIGIN =~ ^http://(127\.0\.0\.1|localhost):[0-9]+(/.*)?$ ]] || fail 'Backend: origen HTTP/HTTPS invalido.'
+  # El backend de produccion solo acepta HTTPS; HTTP queda para localhost.
+  [[ $BACKEND_ORIGIN =~ ^https://[a-zA-Z0-9.-]+(:[0-9]+)?(/.*)?$ || $BACKEND_ORIGIN =~ ^http://(127\.0\.0\.1|localhost):[0-9]+(/.*)?$ ]] || fail 'Backend: el origen debe usar HTTPS (HTTP solo para localhost).'
 }
 
 check_web_health() {
@@ -148,12 +149,12 @@ do_deploy_frontend() {
     # Sanitizar archivo de configuracion previo en disco antes de cargarlo
     sed -i -E 's|:8000/api/v1|/taji/api/v1|g' "$CONFIG" 2>/dev/null || true
     sed -i -E 's|:8000||g' "$CONFIG" 2>/dev/null || true
-    sed -i -E 's|^BACKEND_ORIGIN=https://([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)|BACKEND_ORIGIN=http://\1|g' "$CONFIG" 2>/dev/null || true
 
     . "$CONFIG"
 
-    if [[ "$BACKEND_ORIGIN" == *":8000"* || "$BACKEND_ORIGIN" == https://* ]]; then
-        BACKEND_ORIGIN=$(echo "$BACKEND_ORIGIN" | sed -E 's|:8000/api/v1|/taji/api/v1|g' | sed -E 's|:8000||g' | sed -E 's|^https://([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)|http://\1|g')
+    # Ya no se degrada HTTPS a HTTP: el backend de produccion solo acepta HTTPS.
+    if [[ "$BACKEND_ORIGIN" == *":8000"* ]]; then
+        BACKEND_ORIGIN=$(echo "$BACKEND_ORIGIN" | sed -E 's|:8000/api/v1|/taji/api/v1|g' | sed -E 's|:8000||g')
     fi
 
     validate
@@ -388,8 +389,8 @@ run_action() {
         read -p " Correo para administracion/SSL [admin@$DOMAIN]: " EMAIL
         EMAIL=${EMAIL:-"admin@$DOMAIN"}
 
-        read -p " URL Origen Backend API [http://$DOMAIN/taji/api/v1]: " BACKEND_ORIGIN
-        BACKEND_ORIGIN=${BACKEND_ORIGIN:-"http://$DOMAIN/taji/api/v1"}
+        read -p " URL Origen Backend API [https://$DOMAIN/taji/api/v1]: " BACKEND_ORIGIN
+        BACKEND_ORIGIN=${BACKEND_ORIGIN:-"https://$DOMAIN/taji/api/v1"}
         
         SUBPATH="/taji"
     elif [[ $MODE == "install" ]]; then

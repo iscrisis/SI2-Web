@@ -1,0 +1,316 @@
+<main class="occupancy" aria-labelledby="cu39-title">
+  <header class="page-header">
+    <div class="header-main">
+      <span class="eyebrow">Seguridad Inteligente y Gestión de Riesgos · CU39</span>
+      <h1 id="cu39-title">Control de aforo y evacuación</h1>
+      <p class="lead">Ocupación estimada del condominio a partir de las entradas y salidas de portería, y simulacros de
+        evacuación con pase de lista.</p>
+      @if (status(); as s) {
+        <div class="header-badges">
+          <span class="badge"><taji-icon name="building" [size]="14" />{{ s.condominium.name }}</span>
+          <span class="badge muted"><taji-icon name="clock" [size]="14" />Actualizado {{ dateTime(s.as_of) }}</span>
+        </div>
+      }
+    </div>
+    <button type="button" class="button secondary" (click)="refresh()" [disabled]="loading()">
+      <taji-icon [name]="loading() ? 'loader' : 'refresh-cw'" [size]="15" /><span>Actualizar</span>
+    </button>
+  </header>
+
+  @if (notice(); as n) {
+    <div class="notice" [class.error]="n.type === 'error'" role="status">
+      <taji-icon [name]="n.type === 'error' ? 'alert-triangle' : 'check-circle'" [size]="17" />
+      <span>{{ n.text }}</span>
+      <button type="button" class="icon-button small" (click)="notice.set(null)" aria-label="Cerrar aviso">
+        <taji-icon name="x" [size]="14" />
+      </button>
+    </div>
+  }
+
+  @if (error(); as message) {
+    <div class="state error" role="alert">
+      <taji-icon name="alert-triangle" [size]="20" />
+      <p>{{ message }}</p>
+      <button type="button" class="button secondary" (click)="refresh()">Reintentar</button>
+    </div>
+  } @else if (status(); as s) {
+    <!-- Alerta de aforo -->
+    <div class="alert" [class]="'alert lv-' + s.level" role="status" aria-live="polite">
+      <taji-icon [name]="levelIcon(s.level)" [size]="18" />
+      <strong>{{ s.message }}</strong>
+      @if (s.active_drill) { <span class="pill live">Simulacro en curso</span> }
+    </div>
+
+    <!-- Panel de aforo -->
+    <section class="overview" aria-label="Indicadores de aforo">
+      <article class="card gauge-card" [class]="'card gauge-card lv-' + s.level">
+        <svg viewBox="0 0 120 120" class="gauge" role="img"
+             [attr.aria-label]="'Ocupación estimada ' + s.occupancy + (s.capacity ? ' de ' + s.capacity : '')">
+          <circle cx="60" cy="60" r="52" class="track" />
+          <circle cx="60" cy="60" r="52" class="value" [attr.stroke-dasharray]="ringLength" [attr.stroke-dashoffset]="ringOffset()" />
+        </svg>
+        <div class="gauge-text">
+          <strong>{{ s.occupancy }}</strong>
+          <span>{{ s.capacity ? 'de ' + s.capacity + ' personas' : 'personas · sin aforo' }}</span>
+          @if (s.percentage !== null) { <b>{{ s.percentage }}%</b> }
+          <em>Estimado</em>
+        </div>
+      </article>
+
+      <div class="kpis">
+        @for (kind of kinds; track kind.key) {
+          <article class="card kpi">
+            <span>{{ kind.label }}</span><strong>{{ kindCount(kind.key) }}</strong>
+          </article>
+        }
+        <article class="card kpi wide" [class.warn]="incompleteTotal() > 0">
+          <span>Registros incompletos (no sumados)</span>
+          <strong>{{ incompleteTotal() }}</strong>
+          <small>{{ s.incomplete.stale_entries }} entradas sin salida de más de {{ s.method.presence_window_hours }} h ·
+            {{ s.incomplete.unidentified }} sin identidad · {{ s.incomplete.not_approved }} sin aprobar</small>
+        </article>
+      </div>
+
+      <article class="card capacity">
+        <h2>Aforo máximo</h2>
+        @if (canConfigure()) {
+          <form class="capacity-form" (submit)="$event.preventDefault(); saveCapacity()">
+            <label for="cu39-capacity" class="sr-only">Aforo máximo en personas</label>
+            <input id="cu39-capacity" type="number" min="1" step="1" inputmode="numeric" placeholder="Ej. 120"
+                   [value]="capacityInput()" (input)="capacityInput.set($any($event.target).value)" />
+            <button type="submit" class="button primary" [disabled]="savingCapacity()">
+              <taji-icon name="check" [size]="15" /><span>{{ savingCapacity() ? 'Guardando…' : 'Guardar' }}</span>
+            </button>
+          </form>
+        } @else {
+          <p class="capacity-value">{{ s.capacity ?? 'Sin configurar' }}</p>
+          <small class="muted">Solo la administración puede modificarlo.</small>
+        }
+        <p class="method">{{ s.method.description }}</p>
+      </article>
+    </section>
+
+    <!-- Pestañas -->
+    <nav class="tabs" role="tablist" aria-label="Secciones del módulo">
+      <button type="button" role="tab" [attr.aria-selected]="tab() === 'present'" [class.active]="tab() === 'present'" (click)="setTab('present')">
+        <taji-icon name="users" [size]="15" />Personas dentro <span class="count">{{ s.occupancy }}</span>
+      </button>
+      <button type="button" role="tab" [attr.aria-selected]="tab() === 'drill'" [class.active]="tab() === 'drill'" (click)="setTab('drill')">
+        <taji-icon name="door-open" [size]="15" />Simulacro
+        @if (activeDrill()) { <span class="count live">{{ activeDrill()!.counts.pending }} pendientes</span> }
+      </button>
+      <button type="button" role="tab" [attr.aria-selected]="tab() === 'history'" [class.active]="tab() === 'history'" (click)="setTab('history')">
+        <taji-icon name="clock" [size]="15" />Historial
+      </button>
+    </nav>
+
+    @switch (tab()) {
+      @case ('present') {
+        <section class="card panel" aria-label="Personas estimadas dentro">
+          <div class="panel-head">
+            <h2>Personas estimadas dentro</h2>
+            <input class="search" type="search" placeholder="Buscar por nombre o unidad" aria-label="Buscar persona"
+                   [value]="presentSearch()" (input)="presentSearch.set($any($event.target).value)" />
+          </div>
+          @if (filteredPresent().length) {
+            <ul class="people">
+              @for (person of filteredPresent(); track person.identity_key) {
+                <li class="person">
+                  <span class="avatar" [class]="'avatar k-' + person.kind">{{ person.display_name.charAt(0) }}</span>
+                  <div class="person-main">
+                    <strong>{{ person.display_name }}</strong>
+                    <span>{{ person.kind_label }}@if (person.unit_code) { · {{ person.unit_code }} }</span>
+                  </div>
+                  <div class="person-side">
+                    <span class="muted">Ingreso {{ dateTime(person.entered_at) }}</span>
+                    @if (person.flags.includes('visit_expired')) { <span class="pill warn">Visita vencida</span> }
+                  </div>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="state empty">
+              <taji-icon name="inbox" [size]="24" />
+              <p>{{ s.present.length ? 'Nadie coincide con la búsqueda.' : 'No hay personas registradas dentro según portería.' }}</p>
+            </div>
+          }
+        </section>
+      }
+
+      @case ('drill') {
+        @if (activeDrill(); as drill) {
+          <section class="card panel" aria-label="Pase de lista del simulacro">
+            <div class="drill-head">
+              <div>
+                <span class="pill live">En curso</span>
+                <h2>Simulacro #{{ drill.id }}</h2>
+                <p class="muted">Iniciado {{ dateTime(drill.started_at) }} por {{ drill.started_by?.name }}
+                  @if (drill.notes) { · {{ drill.notes }} }</p>
+              </div>
+              @if (!confirmingFinish()) {
+                <button type="button" class="button danger" (click)="confirmingFinish.set(true)">
+                  <taji-icon name="check-circle" [size]="15" /><span>Finalizar simulacro</span>
+                </button>
+              } @else {
+                <div class="confirm-box" role="alertdialog" aria-label="Confirmar finalización">
+                  <span>¿Finalizar con {{ drill.counts.pending }} pendiente(s)? Los resultados quedarán cerrados.</span>
+                  <button type="button" class="button danger" (click)="finishDrill()" [disabled]="busy()">Sí, finalizar</button>
+                  <button type="button" class="button secondary" (click)="confirmingFinish.set(false)">Cancelar</button>
+                </div>
+              }
+            </div>
+
+            <div class="counters">
+              <div class="counter"><strong>{{ drill.counts.total }}</strong><span>En la lista</span></div>
+              <div class="counter ok"><strong>{{ drill.counts.confirmed }}</strong><span>Confirmados</span></div>
+              <div class="counter pending"><strong>{{ drill.counts.pending }}</strong><span>Pendientes</span></div>
+              <div class="progress" role="progressbar" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100">
+                <span [style.width.%]="progress()"></span><b>{{ progress() }}%</b>
+              </div>
+            </div>
+
+            <ng-container *ngTemplateOutlet="filters" />
+
+            @if (filteredEntries().length) {
+              <ul class="roll">
+                @for (entry of filteredEntries(); track entry.id) {
+                  <li class="roll-item" [class.done]="entry.confirmed">
+                    <span class="avatar" [class]="'avatar k-' + entry.kind">{{ entry.display_name.charAt(0) }}</span>
+                    <div class="person-main">
+                      <strong>{{ entry.display_name }}</strong>
+                      <span>{{ entry.kind_label }}@if (entry.unit_code) { · {{ entry.unit_code }} }</span>
+                    </div>
+                    @if (entry.confirmed) {
+                      <span class="confirmed"><taji-icon name="check-circle" [size]="15" />
+                        {{ dateTime(entry.confirmed_at) }} · {{ entry.confirmed_by?.name }}</span>
+                    } @else {
+                      <button type="button" class="button primary compact" (click)="confirm(entry)"
+                              [disabled]="confirmingEntry() === entry.id" [attr.aria-label]="'Confirmar evacuación de ' + entry.display_name">
+                        <taji-icon [name]="confirmingEntry() === entry.id ? 'loader' : 'user-check'" [size]="15" /><span>Confirmar</span>
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            } @else {
+              <div class="state empty small">
+                <taji-icon name="inbox" [size]="22" />
+                <p>{{ drill.counts.total ? 'Nadie coincide con los filtros.' : 'La lista está vacía: no había personas registradas dentro al iniciar.' }}</p>
+              </div>
+            }
+          </section>
+        } @else {
+          <section class="card panel start" aria-label="Iniciar simulacro">
+            <span class="start-icon"><taji-icon name="door-open" [size]="26" /></span>
+            <h2>Iniciar un simulacro de evacuación</h2>
+            <p class="muted">Se generará una lista fija con las {{ s.occupancy }} persona(s) estimadas dentro en este momento. Los
+              ingresos posteriores no modifican la lista.</p>
+            <label for="cu39-notes">Motivo o nota (opcional)</label>
+            <input id="cu39-notes" type="text" maxlength="300" placeholder="Ej. Simulacro trimestral de sismo"
+                   [value]="drillNotes()" (input)="drillNotes.set($any($event.target).value)" />
+            @if (!confirmingStart()) {
+              <button type="button" class="button primary" (click)="confirmingStart.set(true)">
+                <taji-icon name="alert-triangle" [size]="15" /><span>Iniciar simulacro</span>
+              </button>
+            } @else {
+              <div class="confirm-box" role="alertdialog" aria-label="Confirmar inicio">
+                <span>¿Iniciar el simulacro ahora?</span>
+                <button type="button" class="button primary" (click)="startDrill()" [disabled]="busy()">Sí, iniciar</button>
+                <button type="button" class="button secondary" (click)="confirmingStart.set(false)">Cancelar</button>
+              </div>
+            }
+          </section>
+        }
+      }
+
+      @case ('history') {
+        <section class="card panel" aria-label="Historial de simulacros">
+          <div class="panel-head"><h2>Historial de simulacros</h2></div>
+          @if (historyError(); as message) {
+            <div class="state error small" role="alert"><p>{{ message }}</p>
+              <button type="button" class="button secondary" (click)="loadHistory()">Reintentar</button></div>
+          } @else if (history() === null) {
+            <div class="skeleton"></div>
+          } @else if (history()!.length) {
+            <ul class="history">
+              @for (drill of history(); track drill.id) {
+                <li>
+                  <button type="button" class="history-item" (click)="openHistory(drill)" [attr.aria-label]="'Ver simulacro ' + drill.id">
+                    <span class="pill" [class.live]="drill.status === 'ACTIVE'">{{ drill.status_label }}</span>
+                    <strong>Simulacro #{{ drill.id }}</strong>
+                    <span class="muted">{{ dateTime(drill.started_at) }} · {{ drill.started_by?.name }}</span>
+                    <span class="mini-progress"><span [style.width.%]="percentOf(drill.counts)"></span></span>
+                    <span class="history-counts">{{ drill.counts.confirmed }}/{{ drill.counts.total }} confirmados</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <div class="state empty small"><taji-icon name="inbox" [size]="22" /><p>Aún no hay simulacros registrados.</p></div>
+          }
+        </section>
+      }
+    }
+  } @else {
+    <div class="skeleton tall" aria-busy="true" aria-label="Cargando aforo"></div>
+  }
+
+  <!-- Filtros compartidos del pase de lista -->
+  <ng-template #filters>
+    <div class="filters">
+      <input class="search" type="search" placeholder="Buscar por nombre o unidad" aria-label="Buscar en la lista"
+             [value]="search()" (input)="search.set($any($event.target).value)" />
+      <div class="segmented" role="radiogroup" aria-label="Filtrar por estado">
+        @for (option of [{ key: 'all', label: 'Todos' }, { key: 'pending', label: 'Pendientes' }, { key: 'confirmed', label: 'Confirmados' }]; track option.key) {
+          <button type="button" role="radio" [attr.aria-checked]="statusFilter() === option.key" [class.active]="statusFilter() === option.key"
+                  (click)="statusFilter.set($any(option.key))">{{ option.label }}</button>
+        }
+      </div>
+      <select aria-label="Filtrar por tipo de persona" (change)="kindFilter.set($any($event.target).value)">
+        <option value="" [selected]="!kindFilter()">Todos los tipos</option>
+        @for (kind of kinds; track kind.key) { <option [value]="kind.key" [selected]="kindFilter() === kind.key">{{ kind.label }}</option> }
+      </select>
+    </div>
+  </ng-template>
+
+  <!-- Detalle de un simulacro anterior (solo lectura) -->
+  @if (historyDetail(); as detail) {
+    <div class="backdrop" (click)="closeHistory()" aria-hidden="true"></div>
+    <section class="drawer" role="dialog" aria-modal="true" aria-labelledby="cu39-history-title">
+      <header>
+        <div>
+          <span class="eyebrow">{{ detail.status_label }} · solo lectura</span>
+          <h2 id="cu39-history-title">Simulacro #{{ detail.id }}</h2>
+        </div>
+        <button type="button" class="icon-button" (click)="closeHistory()" aria-label="Cerrar detalle"><taji-icon name="x" [size]="18" /></button>
+      </header>
+      <dl class="facts">
+        <div><dt>Inicio</dt><dd>{{ dateTime(detail.started_at) }} · {{ detail.started_by?.name }}</dd></div>
+        <div><dt>Fin</dt><dd>{{ dateTime(detail.finished_at) }}@if (detail.finished_by) { · {{ detail.finished_by.name }} }</dd></div>
+        <div><dt>Aforo al iniciar</dt><dd>{{ detail.capacity_at_start ?? 'Sin configurar' }}</dd></div>
+        @if (detail.notes) { <div><dt>Nota</dt><dd>{{ detail.notes }}</dd></div> }
+      </dl>
+      <div class="counters">
+        <div class="counter"><strong>{{ detail.counts.total }}</strong><span>En la lista</span></div>
+        <div class="counter ok"><strong>{{ detail.counts.confirmed }}</strong><span>Confirmados</span></div>
+        <div class="counter pending"><strong>{{ detail.counts.pending }}</strong><span>Pendientes</span></div>
+      </div>
+      <ng-container *ngTemplateOutlet="filters" />
+      <ul class="roll">
+        @for (entry of filteredHistoryEntries(); track entry.id) {
+          <li class="roll-item" [class.done]="entry.confirmed">
+            <div class="person-main">
+              <strong>{{ entry.display_name }}</strong>
+              <span>{{ entry.kind_label }}@if (entry.unit_code) { · {{ entry.unit_code }} }</span>
+            </div>
+            <span [class]="entry.confirmed ? 'confirmed' : 'pill warn'">
+              {{ entry.confirmed ? 'Confirmado ' + dateTime(entry.confirmed_at) : 'Pendiente' }}
+            </span>
+          </li>
+        } @empty {
+          <li class="muted">Sin personas para estos filtros.</li>
+        }
+      </ul>
+    </section>
+  }
+</main>

@@ -323,6 +323,30 @@ export const routes: Routes = [
         title: 'Asambleas y Acuerdos | Taji',
       },
       {
+        // PK08 — Seguridad Inteligente y Gestión de Riesgos · CU38
+        path: 'seguridad-inteligente/prueba-vida',
+        canActivate: [anyPermissionGuard(['manage_settings', 'validate_visits', 'register_entry_exit'])],
+        loadComponent: () =>
+          import('./paquetes/paquete8_seguridad_inteligente/cu38_prueba_vida').then((m) => m.LivenessPage),
+        title: 'Prueba de vida facial | Taji',
+      },
+      {
+        // PK08 — Seguridad Inteligente y Gestión de Riesgos · CU39
+        path: 'seguridad-inteligente/aforo-evacuacion',
+        canActivate: [anyPermissionGuard(['manage_settings', 'manage_visits', 'validate_visits', 'register_entry_exit'])],
+        loadComponent: () =>
+          import('./paquetes/paquete8_seguridad_inteligente/cu39_aforo_evacuacion').then((m) => m.OccupancyPage),
+        title: 'Control de aforo y evacuación | Taji',
+      },
+      {
+        // PK08 — Seguridad Inteligente y Gestión de Riesgos · CU40
+        path: 'seguridad-inteligente/investigacion',
+        canActivate: [anyPermissionGuard(['manage_settings', 'manage_visits', 'validate_visits', 'register_entry_exit'])],
+        loadComponent: () =>
+          import('./paquetes/paquete8_seguridad_inteligente/cu40_investigacion_eventos').then((m) => m.InvestigationPage),
+        title: 'Investigación de eventos de seguridad | Taji',
+      },
+      {
         path: 'acceso-denegado',
         loadComponent: () =>
           import('./shared/pages/errors/system-error.page').then((m) => m.SystemErrorPage),

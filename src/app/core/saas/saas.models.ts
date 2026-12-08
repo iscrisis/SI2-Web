@@ -100,6 +100,8 @@ export interface SaaSCondominiumRegisterResponse {
     plan_name: string;
     status: string;
     days_left: number;
+    /** true cuando se eligió Stripe: el cobro existe pero aún no está confirmado. */
+    payment_pending?: boolean;
   };
   access: string;
   refresh: string;

@@ -812,16 +812,17 @@
                 </label>
               </div>
 
-              <!-- IF STRIPE SELECTED, SHOW STRIPE CHECKOUT COMPONENT -->
-              @if (onboardingForm.get('payment_method')?.value === 'STRIPE' && !stripePaymentCompleted()) {
-                <div class="stripe-checkout-embed">
-                  <app-stripe-payment
-                    [planId]="selectedPlan()?.id || 2"
-                    [amount]="getPrice(selectedPlan()) || 350"
-                    [planName]="selectedPlan()?.name || 'Plan Profesional'"
-                    (paid)="onStripePaymentCompleted($event)"
-                  ></app-stripe-payment>
-                </div>
+              <!--
+                El cobro necesita un condominio existente. Con Stripe, el condominio se
+                crea con el pago PENDIENTE (y 14 días de prueba) y el pago se completa en
+                "Mi condominio"; la suscripción solo se activa cuando el backend lo confirma.
+              -->
+              @if (onboardingForm.get('payment_method')?.value === 'STRIPE') {
+                <p class="method-desc stripe-pending-note" role="note" data-testid="stripe-pending-note">
+                  Primero crearemos tu condominio y tu cuenta. El pago de
+                  <strong>{{ selectedPlan()?.name || 'tu plan' }}</strong> quedará pendiente y lo completarás
+                  en <strong>Mi condominio</strong>; la suscripción se activa solo cuando el pago se confirma.
+                </p>
               }
 
               <!-- STEP ACTIONS -->
@@ -830,23 +831,25 @@
                   ← Volver a Administrador
                 </button>
 
-                @if (onboardingForm.get('payment_method')?.value === 'TRIAL') {
-                  <button
-                    type="submit"
-                    class="btn-step-finish"
-                    [disabled]="onboardingSaving() || onboardingForm.invalid"
-                  >
-                    @if (onboardingSaving()) {
-                      <span class="btn-loader-dot"></span>
-                      <span>Aprovisionando Condominio...</span>
+                <button
+                  type="submit"
+                  class="btn-step-finish"
+                  [disabled]="onboardingSaving() || onboardingForm.invalid"
+                >
+                  @if (onboardingSaving()) {
+                    <span class="btn-loader-dot"></span>
+                    <span>Aprovisionando Condominio...</span>
+                  } @else {
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                      <polyline points="20 6 9 17 4 12"/>
+                    </svg>
+                    @if (onboardingForm.get('payment_method')?.value === 'STRIPE') {
+                      <span>Crear Condominio y Continuar al Pago</span>
                     } @else {
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                        <polyline points="20 6 9 17 4 12"/>
-                      </svg>
                       <span>Activar Condominio e Ingresar al Panel</span>
                     }
-                  </button>
-                }
+                  }
+                </button>
               </div>
             </div>
           }
