@@ -1,0 +1,17 @@
+.git
+.github
+.angular
+node_modules
+dist
+coverage
+e2e
+playwright-report
+test-results
+.env
+.env.*
+!.env.example
+public/config/app-config.json
+*.log
+.vscode
+docs
+deploy

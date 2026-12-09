@@ -1,0 +1,80 @@
+# Plantilla procesada por envsubst al arrancar (solo ${PORT}, ${BACKEND_URL}, ${NGINX_RESOLVER}).
+
+# Railway termina TLS en su borde y envía X-Forwarded-Proto; en local se usa el esquema real.
+map $http_x_forwarded_proto $taji_forwarded_proto {
+    default $http_x_forwarded_proto;
+    ""      $scheme;
+}
+
+server {
+    listen ${PORT};
+    listen [::]:${PORT};
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+    server_tokens off;
+    client_max_body_size 60m;
+
+    resolver ${NGINX_RESOLVER} valid=30s ipv6=on;
+    set $taji_backend "${BACKEND_URL}";
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css application/javascript application/json image/svg+xml;
+
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok";
+    }
+
+    # API, admin, estáticos de Django y descarga del APK → backend por red privada.
+    location ~ ^/(api|admin|static|downloads)/ {
+        proxy_pass $taji_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $taji_forwarded_proto;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 130s;
+        proxy_send_timeout 130s;
+        proxy_request_buffering off;
+    }
+
+    # Configuración en tiempo de ejecución: nunca en caché.
+    location = /config/app-config.json {
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # JS/CSS de Angular llevan hash en el nombre: caché inmutable.
+    location ~* \.(?:js|css|wasm)$ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # Imágenes, fuentes y modelos sin hash: caché de una semana.
+    location ~* \.(?:woff2?|ttf|png|jpe?g|gif|svg|ico|webp|bin)$ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=604800" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # SPA: cualquier otra ruta devuelve index.html sin caché.
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "same-origin" always;
+        add_header X-Frame-Options "SAMEORIGIN" always;
+    }
+}
